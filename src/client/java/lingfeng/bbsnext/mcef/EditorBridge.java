@@ -125,6 +125,10 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.level.Level;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -277,6 +281,39 @@ public class EditorBridge implements IHtmlBridge
      *  the raw result request. Keyed by id so each dialog gets its own handler. */
     private static final java.util.Map<String, java.util.function.Consumer<com.google.gson.JsonObject>> dialogCallbacks = new java.util.concurrent.ConcurrentHashMap<>();
     private static final Gson GSON = new Gson();
+
+    /* ---- WebGL 预览插件注册表（给模组的"大接口"）----
+     * 模组调用 registerWebglPlugin(id, js) 注入一段 JS，该 JS 通过
+     * window.BBS.register({...}) 提供 sun/lighting/finalize/preDraw/postDraw/glsl
+     * 钩子，从而改写预览渲染的任意环节（实现"光影"靠模组，基线只给原版）。 */
+    private static final java.util.Map<String, String> WEBGL_PLUGINS = new java.util.LinkedHashMap<>();
+    /** 页面回传的最后一帧环境（时间/雾/光影包/生物转发偏好），用于重进预览时还原用户设置。 */
+    private static JsonObject WEBGL_LAST_ENV = new JsonObject();
+
+    public static void registerWebglPlugin(String id, String jsSource)
+    {
+        if (id != null && jsSource != null) WEBGL_PLUGINS.put(id, jsSource);
+    }
+
+    public static String getWebglPluginJS()
+    {
+        StringBuilder sb = new StringBuilder();
+
+        for (String js : WEBGL_PLUGINS.values())
+        {
+            sb.append(js).append("\n");
+        }
+
+        return sb.toString();
+    }
+
+    private static JsonObject webglPack(String id, String name)
+    {
+        JsonObject o = new JsonObject();
+        o.addProperty("id", id);
+        o.addProperty("name", name);
+        return o;
+    }
 
     /**
      * B1: coalescing flag for editor refreshes. Every {@link #refreshHtml()}
@@ -1896,6 +1933,18 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "webglRequestModels":
                 pushWebglModels(panel);
+                break;
+            case "webglRequestEnv":
+                pushWebglEnv(panel);
+                break;
+            case "webglSetEnv":
+                WEBGL_LAST_ENV = req.deepCopy();
+                break;
+            case "webglRequestCreature":
+                pushWebglCreature(panel, req.has("index") ? req.get("index").getAsInt() : -1);
+                break;
+            case "webglRequestWorld":
+                pushWebglWorld(panel);
                 break;
             case "setWebglActive":
                 webglPreviewActive = req.has("on") && req.get("on").getAsBoolean();
@@ -6002,6 +6051,305 @@ public class EditorBridge implements IHtmlBridge
 
         root.add("models", models);
         MCEFUI.injectScript("window.bbsGlSetModels && window.bbsGlSetModels(" + root + ");");
+    }
+
+    /** 把环境推给页面：时间(来自播放头 tick)、雾色、可选光影包、可用生物列表，
+     *  并注入已注册的模组插件 JS（模组借此拿到"大接口"改写渲染）。 */
+    private static void pushWebglEnv(UIFilmPanel panel)
+    {
+        JsonObject env = new JsonObject();
+
+        int cursor = panel.getCursor();
+        float time = ((cursor % 24000) / 24000.0f); // 0..1, 0.5 = 正午
+        // 用户若手动拖动过时间滑块，则保留其覆盖值，否则跟随时间轴游标
+        if (WEBGL_LAST_ENV.has("time")) time = WEBGL_LAST_ENV.get("time").getAsFloat();
+        env.addProperty("time", time);
+
+        // 还原用户此前在面板里改过的渲染偏好（太阳/环境光/雾/光影包/生物转发等）
+        for (String k : new String[]{"sun", "amb", "fog", "fogColor", "activePack", "pack",
+                "creatureIndex", "creatureScale", "creatureRot", "creatureTint", "creatureTintColor",
+                "vign", "tone", "bloom"})
+        {
+            if (WEBGL_LAST_ENV.has(k)) env.add(k, WEBGL_LAST_ENV.get(k));
+        }
+
+        JsonArray fog = new JsonArray();
+        fog.add(0.6); fog.add(0.72); fog.add(0.85);
+        env.add("fogColor", fog);
+
+        JsonArray packs = new JsonArray();
+        packs.add(webglPack("vanilla", "原版 Vanilla"));
+        packs.add(webglPack("golden", "黄金时刻"));
+        packs.add(webglPack("night", "夜晚"));
+        env.add("packs", packs);
+        env.addProperty("activePack", "vanilla");
+
+        JsonArray creatures = new JsonArray();
+        Film film = panel.getData();
+        if (film != null)
+        {
+            int ri = 0;
+            for (Replay r : film.replays.getList())
+            {
+                if (r.form.get() instanceof ModelForm)
+                {
+                    JsonObject c = new JsonObject();
+                    c.addProperty("name", r.getName());
+                    c.addProperty("index", ri);
+                    creatures.add(c);
+                }
+                ri++;
+            }
+        }
+        env.add("creatures", creatures);
+
+        MCEFUI.injectScript("window.bbsGlSetEnv && window.bbsGlSetEnv(" + env + ");");
+
+        String pjs = getWebglPluginJS();
+        if (!pjs.isEmpty())
+        {
+            MCEFUI.injectScript(pjs);
+        }
+    }
+
+    /** 把选中的生物(角色)模型作为可染色/缩放的额外模型转发到页面。 */
+    private static void pushWebglCreature(UIFilmPanel panel, int index)
+    {
+        if (index < 0)
+        {
+            MCEFUI.injectScript("window.BBS._extra=[];");
+            return;
+        }
+
+        Film film = panel.getData();
+        if (film == null || index >= film.replays.getList().size())
+        {
+            MCEFUI.injectScript("window.BBS._extra=[];");
+            return;
+        }
+
+        Replay r = film.replays.getList().get(index);
+        if (!(r.form.get() instanceof ModelForm mf))
+        {
+            MCEFUI.injectScript("window.BBS._extra=[];");
+            return;
+        }
+
+        ModelInstance instance = BBSModClient.getModels().getModel(mf.model.get());
+        if (instance == null || !(instance.model instanceof Model model))
+        {
+            MCEFUI.injectScript("window.BBS._extra=[];");
+            return;
+        }
+
+        JsonObject m = new JsonObject();
+        m.addProperty("kind", "creature");
+        m.addProperty("texture", textureDataUrl(mf.texture.get() == null ? instance.texture : mf.texture.get()));
+
+        JsonArray quads = new JsonArray();
+        for (ModelGroup group : model.getOrderedGroups())
+        {
+            if (!group.visible) continue;
+            for (ModelCube cube : group.cubes)
+            {
+                for (ModelQuad quad : cube.quads)
+                {
+                    for (ModelVertex vertex : quad.vertices)
+                    {
+                        quads.add(vertex.vertex.x);
+                        quads.add(vertex.vertex.y);
+                        quads.add(vertex.vertex.z);
+                        quads.add(vertex.uv.x);
+                        quads.add(vertex.uv.y);
+                    }
+                }
+            }
+        }
+        m.add("quads", quads);
+
+        MCEFUI.injectScript("window.BBS._extra=[];window.BBS.addModel && window.BBS.addModel(" + m + ");");
+    }
+
+    /** 读取当前场景绑定的世界(Scene.background)地形，生成高度场地形网格推给页面。
+     *  纯解析 .mca 区域文件 + 区块 NBT（1.18+ Anvil：sections[].block_states.palette/data），
+     *  不进世界、不依赖 RegionFile 的易变 API。整段包在 try/catch：任何失败都降级发空世界，绝不崩游戏。 */
+    private static void pushWebglWorld(UIFilmPanel panel)
+    {
+        try
+        {
+            Scene scene = SceneManager.get() == null ? null : SceneManager.get().getCurrent();
+            String bg = scene == null ? null : scene.background;
+            if (bg == null || bg.isEmpty())
+            {
+                MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);");
+                return;
+            }
+
+            java.nio.file.Path regionDir = Minecraft.getInstance().getLevelSource().getBaseDir().resolve(bg).resolve("region");
+            if (!java.nio.file.Files.isDirectory(regionDir))
+            {
+                MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);");
+                return;
+            }
+
+            final float HSCALE = 0.08f, VSCALE = 0.06f, CELL = 0.08f, SEA = 64f, VBASE = -1.0f;
+            final int RADIUS = 4; // 绝对区块半径（块坐标 ±RADIUS*16）
+
+            JsonArray quads = new JsonArray();
+
+            java.util.List<java.nio.file.Path> files = new java.util.ArrayList<>();
+            try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(regionDir))
+            {
+                s.filter(p -> p.getFileName() != null && p.getFileName().toString().endsWith(".mca")).forEach(files::add);
+            }
+
+            for (java.nio.file.Path mca : files)
+            {
+                String name = mca.getFileName().toString();
+                String[] parts = name.split("\\.");
+                if (parts.length < 3) continue;
+                int RX, RZ;
+                try { RX = Integer.parseInt(parts[1]); RZ = Integer.parseInt(parts[2]); }
+                catch (NumberFormatException e) { continue; }
+
+                byte[] bytes = java.nio.file.Files.readAllBytes(mca);
+                if (bytes.length < 8192) continue;
+
+                for (int slot = 0; slot < 1024; slot++)
+                {
+                    int off = (slot * 4);
+                    int offset = ((bytes[off] & 0xFF) << 16) | ((bytes[off + 1] & 0xFF) << 8) | (bytes[off + 2] & 0xFF);
+                    if (offset == 0) continue;
+
+                    int absCx = RX * 32 + (slot % 32);
+                    int absCz = RZ * 32 + (slot / 32);
+                    if (Math.abs(absCx) > RADIUS || Math.abs(absCz) > RADIUS) continue;
+
+                    int dataStart = offset * 4096;
+                    if (dataStart + 5 >= bytes.length) continue;
+                    int len = ((bytes[dataStart] & 0xFF) << 24) | ((bytes[dataStart + 1] & 0xFF) << 16)
+                            | ((bytes[dataStart + 2] & 0xFF) << 8) | (bytes[dataStart + 3] & 0xFF);
+                    if (len <= 0 || dataStart + 5 + len > bytes.length) continue;
+
+                    byte[] chunkBytes = java.util.Arrays.copyOfRange(bytes, dataStart + 5, dataStart + 5 + len);
+                    CompoundTag root;
+                    try (java.io.ByteArrayInputStream bis = new java.io.ByteArrayInputStream(chunkBytes))
+                    {
+                        root = NbtIo.readCompressed(bis, NbtAccounter.unlimitedHeap());
+                    }
+                    catch (Exception e) { continue; }
+
+                    CompoundTag sectionsRoot = root.contains("sections") ? root
+                            : root.getCompound("Level").orElse(null);
+                    if (sectionsRoot == null) continue;
+
+                    ListTag sections = sectionsRoot.getList("sections").orElse(null);
+                    if (sections == null) continue;
+
+                    // 按 Y 降序排区块分段，便于自顶向下求地表高度
+                    java.util.TreeMap<Integer, CompoundTag> byY = new java.util.TreeMap<>(java.util.Collections.reverseOrder());
+                    for (int si = 0; si < sections.size(); si++)
+                    {
+                        CompoundTag sec = sections.getCompound(si).orElse(null);
+                        if (sec == null || !sec.contains("block_states")) continue;
+                        byY.put((int) (byte) sec.getByte("Y").orElse((byte) 0), sec);
+                    }
+
+                    for (int lx = 0; lx < 16; lx++)
+                    {
+                        for (int lz = 0; lz < 16; lz++)
+                        {
+                            int h = -1;
+                            for (java.util.Map.Entry<Integer, CompoundTag> e : byY.entrySet())
+                            {
+                                CompoundTag bs = e.getValue().getCompound("block_states").orElse(null);
+                                if (bs == null) continue;
+                                ListTag palette = bs.getList("palette").orElse(null);
+                                if (palette == null) continue;
+                                int ps = palette.size();
+                                if (ps == 0) continue;
+                                long[] data = bs.getLongArray("data").orElse(new long[0]);
+                                int bits = ps <= 1 ? 0 : Math.max(4, 32 - Integer.numberOfLeadingZeros(ps - 1));
+                                int baseY = e.getKey() * 16;
+                                boolean found = false;
+                                for (int ly = 15; ly >= 0 && !found; ly--)
+                                {
+                                    int idx = ((ly & 15) << 8) | ((lz & 15) << 4) | (lx & 15);
+                                    int p = decodePalette(data, bits, idx);
+                                    CompoundTag pm = palette.getCompound(p).orElse(null);
+                                    String nm = pm == null ? "" : pm.getString("Name").orElse("");
+                                    if (!isAir(nm))
+                                    {
+                                        h = baseY + ly + 1;
+                                        found = true;
+                                    }
+                                }
+                                if (found) break;
+                            }
+                            if (h < 0) continue;
+
+                            float wx = (absCx * 16 + lx) * HSCALE;
+                            float wz = (absCz * 16 + lz) * HSCALE;
+                            float hy = (h - SEA) * VSCALE + VBASE;
+                            addQuad(quads, wx, hy, wz, CELL);
+                        }
+                    }
+                }
+            }
+
+            JsonObject entry = new JsonObject();
+            entry.add("quads", quads);
+            JsonArray color = new JsonArray();
+            color.add(0.42f); color.add(0.55f); color.add(0.32f);
+            entry.add("color", color);
+            JsonArray pos = new JsonArray();
+            pos.add(0); pos.add(0); pos.add(0);
+            entry.add("pos", pos);
+            JsonArray world = new JsonArray();
+            world.add(entry);
+            MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld(" + world + ");");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] pushWebglWorld failed, sending empty world", t);
+            try { MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);"); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static boolean isAir(String name)
+    {
+        return "minecraft:air".equals(name) || "minecraft:cave_air".equals(name) || "minecraft:void_air".equals(name);
+    }
+
+    private static int decodePalette(long[] data, int bits, int index)
+    {
+        if (bits == 0) return 0;
+        int bitPos = index * bits;
+        int longIdx = bitPos / 64;
+        int startBit = bitPos % 64;
+        long mask = (bits >= 64) ? -1L : ((1L << bits) - 1);
+        long val;
+        if (startBit + bits <= 64)
+        {
+            val = (data[longIdx] >>> startBit) & mask;
+        }
+        else
+        {
+            int low = 64 - startBit;
+            val = (data[longIdx] >>> startBit) & ((1L << low) - 1);
+            int rem = bits - low;
+            val |= (data[longIdx + 1] & ((1L << rem) - 1)) << low;
+        }
+        return (int) val;
+    }
+
+    private static void addQuad(JsonArray quads, float wx, float h, float wz, float cell)
+    {
+        // 朝上法线：顶点顺序 (wx,h,wz) -> (wx,h,wz+cell) -> (wx+cell,h,wz+cell) -> (wx+cell,h,wz)
+        quads.add(wx);     quads.add(h); quads.add(wz);        quads.add(0f); quads.add(0f);
+        quads.add(wx);     quads.add(h); quads.add(wz + cell); quads.add(0f); quads.add(1f);
+        quads.add(wx + cell); quads.add(h); quads.add(wz + cell); quads.add(1f); quads.add(1f);
+        quads.add(wx + cell); quads.add(h); quads.add(wz);        quads.add(1f); quads.add(0f);
     }
 
     /** Read the texture behind a Link through the asset provider and encode
