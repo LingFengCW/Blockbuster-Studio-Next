@@ -1959,6 +1959,12 @@ public class EditorBridge implements IHtmlBridge
             case "setSceneLight":
                 setSceneLight(panel, req);
                 break;
+            case "lightKeyMove":
+                lightKeyMove(panel, req);
+                break;
+            case "lightKeyDelete":
+                lightKeyDelete(panel, req);
+                break;
             case "webglRequestCreature":
                 pushWebglCreature(panel, req.has("index") ? req.get("index").getAsInt() : -1);
                 break;
@@ -5965,6 +5971,86 @@ public class EditorBridge implements IHtmlBridge
         }
 
         scenes.saveIndex();
+
+        /* 关键帧落点后回推页面，让时间轴光照轨的标记立即出现/更新。 */
+        if (key)
+        {
+            pushSceneLight(scene);
+        }
+    }
+
+    /** 拖动光照关键帧：把 tick=from 的关键帧移到 tick=to（目标处已有则覆盖），落盘并回推。 */
+    private static void lightKeyMove(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
+
+        if (scene == null || scene.lightKeys == null)
+        {
+            return;
+        }
+
+        int from = req.has("from") ? req.get("from").getAsInt() : -1;
+        int to = req.has("to") ? req.get("to").getAsInt() : -1;
+
+        if (from < 0 || to < 0 || from == to)
+        {
+            return;
+        }
+
+        Scene.LightKeyframe src = null;
+
+        for (Scene.LightKeyframe k : scene.lightKeys)
+        {
+            if (k.tick == from)
+            {
+                src = k;
+                break;
+            }
+        }
+
+        if (src == null)
+        {
+            return;
+        }
+
+        final int target = to;
+
+        scene.lightKeys.removeIf(k -> k.tick == target);
+        src.tick = to;
+        scene.lightKeys.sort((a, b) -> Integer.compare(a.tick, b.tick));
+
+        scenes.saveIndex();
+        pushSceneLight(scene);
+    }
+
+    /** 删除 tick 处的光照关键帧，落盘并回推。 */
+    private static void lightKeyDelete(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
+
+        if (scene == null || scene.lightKeys == null)
+        {
+            return;
+        }
+
+        int tick = req.has("tick") ? req.get("tick").getAsInt() : -1;
+
+        if (tick < 0)
+        {
+            return;
+        }
+
+        final int target = tick;
+
+        if (!scene.lightKeys.removeIf(k -> k.tick == target))
+        {
+            return;
+        }
+
+        scenes.saveIndex();
+        pushSceneLight(scene);
     }
 
     /** 把选中的生物(角色)模型作为可染色/缩放的额外模型转发到页面。 */
