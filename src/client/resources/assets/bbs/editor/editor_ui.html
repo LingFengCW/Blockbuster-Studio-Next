@@ -434,7 +434,6 @@ body.tb-mode .viewport-wrap{ position:absolute; inset:0; background:transparent 
 body.tb-mode #vpMask,
 body.tb-mode #vpGrid,
 body.tb-mode #vpPh,
-body.tb-mode #worldLoad,
 body.tb-mode #mainViewport,
 body.tb-mode .vp-grid{ display:none !important; }
 body.tb-mode .vp-toolbar{
@@ -448,21 +447,19 @@ body.tb-mode .vp-toolbar button{ background:rgba(40,44,54,.9); }
 body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-color:var(--c-accent); }
 .status-bar .sb-sep{width:1px;height:14px;background:var(--c-border-2);}
 
-/* 网页渲染：光影 / 太阳 / 插件选项面板 */
-#glPanel{position:absolute;top:46px;right:10px;z-index:70;width:236px;background:rgba(20,22,28,.86);backdrop-filter:blur(6px);border:1px solid var(--c-border-2);border-radius:8px;color:var(--c-text);font-size:12px;box-shadow:var(--c-shadow);overflow:hidden;}
-#glPanel.collapsed .glp-body{display:none;}
-#glPanel .glp-head{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;cursor:pointer;background:rgba(255,255,255,.05);user-select:none;}
-#glPanel .glp-head b{font-weight:600;font-size:12px;letter-spacing:.5px;}
-#glPanel .glp-body{padding:8px 10px;max-height:62vh;overflow:auto;}
-#glPanel .glp-row{margin:7px 0;}
-#glPanel .glp-row>label{display:flex;justify-content:space-between;align-items:center;color:var(--c-text-2);margin-bottom:3px;}
-#glPanel input[type=range]{width:100%;accent-color:var(--c-accent);}
-#glPanel select{width:100%;background:var(--c-bg-2);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:3px;}
-#glPanel .glp-chk{display:flex;align-items:center;gap:6px;color:var(--c-text-2);}
-#glPanel .glp-chk input[type=color]{width:30px;height:18px;padding:0;border:none;background:none;}
-#glPanel .glp-sec{margin-top:9px;padding-top:6px;border-top:1px solid var(--c-border);color:var(--c-accent);font-size:10px;letter-spacing:1px;text-transform:uppercase;}
-#glPanel .glp-val{color:var(--c-accent-d);font-variant-numeric:tabular-nums;}
-body.tb-mode #glPanel{display:none !important;}
+/* 网页渲染：光影 / 太阳 / 插件选项（收纳于工具栏，场景绑定·可关键帧） */
+.light-pop{position:absolute;top:44px;right:10px;z-index:72;width:230px;background:rgba(20,22,28,.94);backdrop-filter:blur(6px);border:1px solid var(--c-border-2);border-radius:8px;color:var(--c-text);font-size:12px;box-shadow:var(--c-shadow);overflow:hidden;}
+.light-pop .lp-title{display:flex;align-items:center;gap:6px;padding:7px 10px;font-weight:600;letter-spacing:.5px;background:rgba(255,255,255,.05);user-select:none;}
+.light-pop .lp-scene{color:var(--c-text-3);font-weight:400;font-size:11px;margin-left:auto;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.light-pop .lp-row{margin:7px 10px;}
+.light-pop .lp-row>label{display:flex;justify-content:space-between;align-items:center;color:var(--c-text-2);margin-bottom:3px;}
+.light-pop input[type=range]{width:100%;accent-color:var(--c-accent);}
+.light-pop select{width:100%;background:var(--c-bg-2);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:3px;}
+.light-pop .lp-chk{display:flex;align-items:center;gap:6px;color:var(--c-text-2);margin:6px 10px;}
+.light-pop .lp-sec{margin:9px 10px 2px;padding-top:6px;border-top:1px solid var(--c-border);color:var(--c-accent);font-size:10px;letter-spacing:1px;text-transform:uppercase;}
+.light-pop .lp-val{color:var(--c-accent-d);font-variant-numeric:tabular-nums;}
+.light-pop .lp-reset{display:block;width:calc(100% - 20px);margin:10px;padding:5px;background:var(--c-bg-2);color:var(--c-text);border:1px solid var(--c-border);border-radius:4px;cursor:pointer;font-size:11px;}
+.light-pop .lp-reset:hover{border-color:var(--c-accent);}
 .status-bar .sb-tag{color:var(--c-accent-d);font-weight:600;}
 .status-bar .sb-kbd{display:inline-block;background:var(--c-bg-sub);border:1px solid var(--c-border);border-radius:3px;padding:0 5px;margin:0 2px;font-size:10px;color:var(--c-text);}
 .status-bar .sb-right{margin-left:auto;color:var(--c-text-3);}
@@ -602,9 +599,7 @@ body.tb-mode #glPanel{display:none !important;}
   <span id="projName">BBS 编辑器</span>
   <span class="title-dirty" id="dirtyMark">*</span>
   <span id="filmName" style="color:var(--c-text-3)"></span>
-  <span id="sceneWorld" style="color:var(--track-act);margin-left:6px;"></span>
   <div class="title-btn" id="btnSave" data-i18n="menu.save"><img class="ico" src="svg/gip-save.svg"> S('menu.save')</div>
-  <div class="title-btn warn" id="exitPreviewBtn" style="display:none" data-i18n="preview.exit"><img class="ico" src="svg/world.svg"> 退出预览世界</div>
   <div class="title-btn theme-toggle" id="btnTheme" title="切换明暗主题">主题</div>
   <div class="title-btn" id="btnClose" data-i18n="menu.close"><img class="ico" src="svg/close.svg"> 关闭</div>
 </div>
@@ -712,37 +707,29 @@ body.tb-mode #glPanel{display:none !important;}
           <button id="clipRect" title="剪切蒙版：矩形"><img class="ico" src="svg/gip-clip-rect.svg"></button>
           <button id="clipCircle" title="剪切蒙版：圆形"><img class="ico" src="svg/gip-clip-circle.svg"></button>
           <span style="width:1px;height:18px;background:var(--c-border-2);margin:0 4px;"></span>
-          <button id="btnToolbarMode" title="工具栏模式：仅悬浮工具栏、中央透明露游玩世界 (T)" onclick="if(window.bbsSetToolbarMode)window.bbsSetToolbarMode(!window.__toolbarMode)"><img class="ico" src="svg/gip-expand.svg"> 仅工具栏</button>
+          <button id="btnLight" title="光照 / 世界设置（场景绑定·可关键帧）"><img class="ico" src="svg/gip-sun.svg"> 光照</button>
         </div>
         <canvas id="vpMask" class="vp-mask"></canvas>
         <div id="vpGrid" class="vp-grid"></div>
-        <div id="worldLoad" style="display:none;position:absolute;top:38px;left:50%;transform:translateX(-50%);z-index:50;background:var(--c-bg);color:var(--c-accent-d);border:1px solid var(--c-border-2);border-radius:4px;padding:6px 14px;font-size:12px;" data-i18n="preview.loading"><span class="bbs-spinner"></span>正在加载预览世界…</div>
         <div id="vpPh" class="vp-ph" data-i18n="preview.empty">预览待机</div>
         <div class="viewport" id="mainViewport"><canvas id="glCanvas" class="gl-canvas"></canvas></div>
-        <div id="glPanel">
-          <div class="glp-head" onclick="if(window.bbsGlTogglePanel)window.bbsGlTogglePanel()"><b>预览光影 / Preview</b><span id="glpToggle">▾</span></div>
-          <div class="glp-body">
-            <div class="glp-row"><label>时间 Time <span id="glpTimeV" class="glp-val">12:00</span></label><input id="glpTime" type="range" min="0" max="2400" value="1200"></div>
-            <div class="glp-row"><label>太阳亮度 Sun <span id="glpSunV" class="glp-val">1.00</span></label><input id="glpSun" type="range" min="0" max="200" value="100"></div>
-            <div class="glp-row"><label>环境光 Ambient <span id="glpAmbV" class="glp-val">1.00</span></label><input id="glpAmb" type="range" min="0" max="200" value="100"></div>
-            <div class="glp-sec">雾 Fog</div>
-            <div class="glp-row glp-chk"><input id="glpFog" type="checkbox" checked><label for="glpFog">启用雾</label><input id="glpFogCol" type="color" value="#99b8d9"></div>
-            <div class="glp-row"><label>雾浓度 Density <span id="glpFogV" class="glp-val">0.020</span></label><input id="glpFogD" type="range" min="0" max="200" value="20"></div>
-            <div class="glp-row glp-chk"><input id="glpShadow" type="checkbox" checked><label for="glpShadow">接触阴影 Contact Shadow</label></div>
-            <div class="glp-sec">光影包 Pack</div>
-            <div class="glp-row"><select id="glpPack"><option value="vanilla">原版 Vanilla</option></select></div>
-            <div class="glp-sec">生物模型转发 Creature</div>
-            <div class="glp-row"><select id="glpCreature"><option value="-1">无 None</option></select></div>
-            <div class="glp-row"><label>缩放 Scale <span id="glpCSclV" class="glp-val">1.00</span></label><input id="glpCScl" type="range" min="10" max="300" value="100"></div>
-            <div class="glp-row"><label>旋转 Rotate <span id="glpCRotV" class="glp-val">0°</span></label><input id="glpCRot" type="range" min="0" max="360" value="0"></div>
-            <div class="glp-row glp-chk"><input id="glpCTint" type="checkbox"><label for="glpCTint">染色 Tint</label><input id="glpCTintCol" type="color" value="#87baff"></div>
-            <div class="glp-sec">决赛 Final</div>
-            <div class="glp-row glp-chk"><input id="glpVign" type="checkbox" checked><label for="glpVign">暗角 Vignette</label></div>
-            <div class="glp-row glp-chk"><input id="glpTone" type="checkbox" checked><label for="glpTone">色调映射 Tone</label></div>
-            <div class="glp-row glp-chk"><input id="glpBloom" type="checkbox"><label for="glpBloom">泛光 Bloom</label></div>
-          </div>
-        </div>
         <div id="leashPanel" class="leash-panel"></div>
+        <div id="lightPop" class="light-pop" style="display:none">
+          <div class="lp-title">光照 / 世界<span id="lpSceneName" class="lp-scene"></span></div>
+          <div class="lp-row"><label>时间 <span id="lpTimeV" class="lp-val">12:00</span></label><input id="lpTime" type="range" min="0" max="2400" value="1200"></div>
+          <div class="lp-row"><label>太阳亮度 <span id="lpSunV" class="lp-val">1.00</span></label><input id="lpSun" type="range" min="0" max="200" value="100"></div>
+          <div class="lp-row"><label>环境光 <span id="lpAmbV" class="lp-val">1.00</span></label><input id="lpAmb" type="range" min="0" max="200" value="100"></div>
+          <div class="lp-row"><label>雾浓度 <span id="lpFogV" class="lp-val">0.020</span></label><input id="lpFog" type="range" min="0" max="200" value="20"></div>
+          <div class="lp-chk"><input id="lpFogOn" type="checkbox" checked><label>启用雾</label></div>
+          <div class="lp-chk"><input id="lpShadow" type="checkbox" checked><label>接触阴影</label></div>
+          <div class="lp-chk"><input id="lpVign" type="checkbox" checked><label>暗角</label></div>
+          <div class="lp-chk"><input id="lpTone" type="checkbox" checked><label>色调映射</label></div>
+          <div class="lp-chk"><input id="lpBloom" type="checkbox"><label>泛光</label></div>
+          <div class="lp-sec">光影包</div>
+          <div class="lp-row"><select id="lpPack"><option value="vanilla">原版 Vanilla</option></select></div>
+          <div class="lp-chk"><input id="lpKey" type="checkbox"><label>关键帧模式（改动落在播放头）</label></div>
+          <button id="lpReset" class="lp-reset" type="button">重置为场景默认</button>
+        </div>
       </div>
 
       <div class="splitter-h" id="splitH" title="拖动调整时间轴高度" data-i18n-title="splitter.timelineHeight"></div>
@@ -871,7 +858,6 @@ body.tb-mode #glPanel{display:none !important;}
   <div class="ctx-main-item has-sub" data-i18n="ctx.moveMode">移动方式
     <div class="ctx-sub">
       <div class="ctx-main-item" data-a="openActionEditor" data-i18n="ctx.keyframePath"><img class="ico" src="svg/target.svg"> 关键帧路径（手动调）</div>
-      <div class="ctx-main-item" data-a="recordCharacter" data-i18n="ctx.recordPath"><img class="ico" src="svg/camera.svg"> 录制路径（世界内，写回角色）</div>
     </div>
   </div>
   <div class="ctx-main-item has-sub" data-i18n="ctx.action">动作
@@ -895,7 +881,6 @@ body.tb-mode #glPanel{display:none !important;}
   <div class="ctx-main-item" data-a="openActionEditor" data-i18n="ae.title"><img class="ico" src="svg/settings.svg"> 动作编辑器</div>
   <div class="ctx-main-item" data-a="newAction" data-i18n="ctx.newAction"><img class="ico" src="svg/plus.svg"> 新建动作（MC 预设）</div>
   <div class="ctx-main-item" data-a="recordToAction" data-i18n="ctx.recordToAction"><img class="ico" src="svg/target.svg"> 用录制创建动作</div>
-  <div class="ctx-main-item" data-a="recordCharacter" data-i18n="ctx.recordPath"><img class="ico" src="svg/camera.svg"> 录制路径（世界内，写回角色）</div>
   <div class="ctx-divider"></div>
   <div class="ctx-main-item" data-a="openEquip" data-i18n="ctx.equip"><img class="ico" src="svg/item.svg"> 装配装备</div>
   <div class="ctx-main-item" data-a="toBackpack" data-i18n="ctx.toBackpack"><img class="ico" src="svg/backpack.svg"> 放入背包</div>
@@ -905,7 +890,6 @@ body.tb-mode #glPanel{display:none !important;}
 <div class="context-menu" id="camCtx">
   <div class="ctx-main-item" data-a="clipOp" data-op="select" data-i18n="ctx.selectOnTrack"><img class="ico" src="svg/target.svg"> 在轨道上选中</div>
   <div class="ctx-main-item" data-a="renameCamera" data-i18n="ctx.renameCamera"><img class="ico" src="svg/rename.svg"> 重命名相机</div>
-  <div class="ctx-main-item" data-a="recordCamera" data-i18n="ctx.recordCoord"><img class="ico" src="svg/camera.svg"> 录制坐标（进世界走）</div>
   <div class="ctx-divider"></div>
   <div class="ctx-main-item" data-a="exportCameraFile" data-i18n="ctx.exportCamera"><img class="ico" src="svg/gip-save.svg"> 导出为文件（.cambbs）</div>
   <div class="ctx-main-item" data-a="toBackpack" data-i18n="ctx.toBackpackCross"><img class="ico" src="svg/backpack.svg"> 放入背包（跨作品）</div>
@@ -1172,7 +1156,6 @@ var BBS_DEFAULT_STRINGS = {
   "ctx.playbackChar": "回放角色",
   "ctx.moveMode": "移动方式",
   "ctx.keyframePath": "关键帧路径（手动调）",
-  "ctx.recordPath": "录制路径（世界内，写回角色）",
   "ctx.action": "动作",
   "ctx.openActionEditor": "打开动作编辑器",
   "ctx.newAction": "新建动作（MC 预设）",
@@ -1184,7 +1167,6 @@ var BBS_DEFAULT_STRINGS = {
   "ctx.setActionChar": "设为动作角色",
   "ctx.selectOnTrack": "在轨道上选中",
   "ctx.renameCamera": "重命名相机",
-  "ctx.recordCoord": "录制坐标（进世界走）",
   "ctx.exportCamera": "导出为文件（.cambbs）",
   "ctx.toBackpackCross": "放入背包（跨作品）",
   "ctx.deleteCamera": "删除相机",
@@ -1514,7 +1496,6 @@ var BBS_DEFAULT_STRINGS_EN = {
   "ctx.playbackChar": "Playback Character",
   "ctx.moveMode": "Movement",
   "ctx.keyframePath": "Keyframe Path (manual)",
-  "ctx.recordPath": "Record Path (in-world, write back to character)",
   "ctx.action": "Action",
   "ctx.openActionEditor": "Open Action Editor",
   "ctx.newAction": "New Action (MC preset)",
@@ -1526,7 +1507,6 @@ var BBS_DEFAULT_STRINGS_EN = {
   "ctx.setActionChar": "Set as Action Character",
   "ctx.selectOnTrack": "Select on Track",
   "ctx.renameCamera": "Rename Camera",
-  "ctx.recordCoord": "Record Coordinates (enter world)",
   "ctx.exportCamera": "Export to File (.cambbs)",
   "ctx.toBackpackCross": "Add to Backpack (cross-project)",
   "ctx.deleteCamera": "Delete Camera",
@@ -2585,20 +2565,6 @@ function renderRename(s){
   }
 }
 
-/* 加载动画注入点：Java 与世界进/出流程唯一调用的钩子。它同时维护
-   window._sceneWorldEntering（兼容既有 renderAll 判断）并直接切换 #worldLoad
-   元素的显隐，避免任何地方再散落裸 window._sceneWorldEntering = ... 赋值。
-   on=true 显示"正在加载预览世界…"，on=false 隐藏。 */
-window.bbsSetWorldLoading = function(on){
-  /* 进入/切换预览世界时，浏览器内显示自己的加载提示（#worldLoad 旋转器），
-     原生 LoadingOverlay 正常播放（不再被压制/盖住）。Java 端把场景绑定世界
-     复制进固定预览世界 bbs_preview 后 openWorld，世界加载完成后由 reopenEditorUi
-     把编辑器浏览器重新挂回最上层。 */
-  window._sceneWorldEntering = !!on;
-  var el = document.getElementById('worldLoad');
-  if (el) el.style.display = on ? 'flex' : 'none';
-  document.body.classList.toggle('world-loading', !!on);
-};
 
 /* Task #19: 工具栏模式开关。立即切换 body 类让中央透明露世界，并把状态回传 Java
    （EditorBridge 经 MCEFUI 暂停/恢复世界 blit 预览）。状态也进 bbsState，
@@ -2606,7 +2572,6 @@ window.bbsSetWorldLoading = function(on){
 window.bbsSetToolbarMode = function(on){
   window.__toolbarMode = !!on;
   document.body.classList.toggle('tb-mode', window.__toolbarMode);
-  if (window.__toolbarMode) { window._sceneWorldEntering = false; var wl = document.getElementById('worldLoad'); if (wl) wl.style.display = 'none'; }
   send('setToolbarMode', { on: window.__toolbarMode });
 };
 
@@ -2687,34 +2652,8 @@ function renderAll(){
   /* Task #19: 工具栏模式从状态重放（整页重建后保持），与 window.bbsSetToolbarMode 即时切换一致。 */
   window.__toolbarMode = !!(s && s.toolbarMode);
   document.body.classList.toggle('tb-mode', window.__toolbarMode);
-  /* Selecting a scene enters that scene's bound real-save world preview in
-     place (editor overlay stays on top, UI is not lost). Only a scene can
-     bind a world; a scene with none just switches without entering. While
-     the world loads, the Java side sets window._sceneWorldEntering so the
-     preview wait animation shows. */
-  var ex = document.getElementById('exitPreviewBtn');
-  if(ex) ex.style.display = s.owningPreviewWorld ? 'flex' : 'none';
   projName.textContent = s.project || S('app.title');
   filmName.textContent = s.scene ? (S('film.prefix') + s.scene) : '';
-  var sw = document.getElementById('sceneWorld');
-  if(sw){
-    /* 主预览 = 本地无世界渲染（泠沨定稿）。有角色时显示本地预览态；
-       手动进世界/加载失败等旧状态仅在那些流程真正发生时出现。 */
-    if(s.previewError){
-      sw.textContent = '⚠ ' + s.previewError;
-      sw.style.color = 'var(--c-danger)';
-    } else if(s.worldLoading){
-      sw.textContent = S('preview.loading');
-      sw.style.color = 'var(--c-text-3)';
-    } else if(s.previewWorldLoaded){
-      sw.textContent = S('preview.world') + '：' + s.previewWorldLoaded;
-      sw.style.color = '';
-    } else {
-      var chCount = (s.characters && s.characters.length) ? s.characters.length : 0;
-      sw.textContent = S('preview.local') + ' · ' + chCount + ' 角色';
-      sw.style.color = 'var(--c-text-3)';
-    }
-  }
   dirtyMark.className = 'title-dirty' + (s.dirty ? ' show' : '');
   renderAssets(s);
   applyAssetFilter();
@@ -4142,7 +4081,7 @@ document.addEventListener('contextmenu', hideMenus, true);
       if(a === 'openActionEditor' && itemTarget) p.index = (typeof itemTarget.index !== 'undefined') ? itemTarget.index : replayIndexById(itemTarget.id);
       if(itemTarget && itemTarget.type === 'character') p.index = (typeof itemTarget.index !== 'undefined') ? itemTarget.index : parseInt(itemTarget.id);
       /* Camera ops still keyed on the list index keep the carried ctxIndex (record/export/backpack). */
-      if(itemTarget && itemTarget.type === 'camera' && (a === 'recordCamera' || a === 'exportCameraFile' || a === 'toBackpack')) p.index = (typeof itemTarget.index !== 'undefined') ? itemTarget.index : parseInt(itemTarget.id);
+      if(itemTarget && itemTarget.type === 'camera' && (a === 'exportCameraFile' || a === 'toBackpack')) p.index = (typeof itemTarget.index !== 'undefined') ? itemTarget.index : parseInt(itemTarget.id);
       /* Camera drag-to-place ops use the stable clip id instead of the fragile list index. */
       if(itemTarget && itemTarget.type === 'camera' && (a === 'deleteCamera' || a === 'renameCamera')) p.cameraId = itemTarget.id;
       if(itemTarget && itemTarget.type === 'cameragroup') p.id = itemTarget.id;
@@ -4164,12 +4103,6 @@ document.addEventListener('contextmenu', hideMenus, true);
 /* ----- 顶部/工具按钮 ----- */
 btnSave.onclick = function(){ send('save'); };
 btnClose.onclick = tryCloseEditor;
-document.getElementById('exitPreviewBtn').onclick = function(){
-  /* 退出前清掉“正在加载预览世界”标记，避免遮罩误显示；复用既有 Java 退出通道 */
-  window.bbsSetWorldLoading(false);
-  send('exitPreviewWorld', {});
-  toast(S('toast.exitedPreview'));
-};
 btnPlay.onclick = function(){ send('togglePlay'); };
 btnToStart.onclick = function(){ send('setCursor', { tick:0 }); };
 btnUndo.onclick = function(){ send('undo'); };
@@ -4933,8 +4866,6 @@ document.addEventListener('keydown', function(e){
   if(e.key === '-' || e.key === '_'){ e.preventDefault(); pxPerTickScale = Math.max(0.25, pxPerTickScale / 1.25); renderTimeline(window.bbsState); updateZoomLabel(); return; }
   if(e.key === 'm' || e.key === 'M'){ e.preventDefault(); addMarker(); return; }
   if(e.key === 's' || e.key === 'S'){ e.preventDefault(); snapEnabled = !snapEnabled; var sn = document.getElementById('tlSnap'); if(sn) sn.classList.toggle('active', snapEnabled); return; }
-  /* e：进入当前选中场景绑定的预览世界（无绑定世界则忽略） */
-  if(e.key === 'e' || e.key === 'E'){ e.preventDefault(); send('enterSceneWorld'); return; }
   /* t：切换工具栏模式（仅悬浮工具栏 / 中央透明露游玩世界） */
   if(e.key === 't' || e.key === 'T'){ e.preventDefault(); if(window.bbsSetToolbarMode) window.bbsSetToolbarMode(!window.__toolbarMode); return; }
   if(e.key === '?'){ e.preventDefault(); openCmdPalette(); return; }
@@ -4955,8 +4886,7 @@ setInterval(function(){
   var s = window.bbsState || {};
   /* 本地预览（无世界）：有角色就有画面；无角色时显示占位符。
      手动进世界流程仍有自己的世界态。 */
-  var hasContent = (s.localPreview && s.characters && s.characters.length)
-    || s.previewWorldLoaded || s.worldLoading || s.inWorld || window._sceneWorldEntering;
+  var hasContent = !!(s.characters && s.characters.length);
   var ph = document.getElementById('vpPh');
   if (ph) ph.style.display = hasContent ? 'none' : 'flex';
   drawOverlay();
@@ -5559,7 +5489,7 @@ GLR._glslDirty = true;
     BBS.plugins.forEach(function(p){ if(p.postDraw) p.postDraw(GLR); });
   }
 
-  function loop(){ resize(); if(GLR._glslDirty) rebuildPrograms(); if(GLR.models.length||GLR.blocks.length||GLR.world.length||BBS._extra.length) draw(); requestAnimationFrame(loop); }
+  function loop(){ resize(); if(GLR._glslDirty) rebuildPrograms(); applyLightAtCursor(); if(GLR.models.length||GLR.blocks.length||GLR.world.length||BBS._extra.length) draw(); requestAnimationFrame(loop); }
   requestAnimationFrame(loop);
 
   /* Java 推送场景（角色/生物模型 + 方块 + 世界地形） */
@@ -5599,33 +5529,94 @@ GLR._glslDirty = true;
       if(env.creatureTint!=null) GLR.env.creatureTint=env.creatureTint;
       if(env.creatureTintColor) GLR.env.creatureTintColor=env.creatureTintColor;
     }
-    if(env&&env.packs){ var sel=document.getElementById('glpPack'); if(sel){ sel.innerHTML=''; env.packs.forEach(function(p){ var o=document.createElement('option'); o.value=p.id; o.textContent=p.name; sel.appendChild(o); }); if(env.activePack) sel.value=env.activePack; } }
+    if(env&&env.packs){ var sel=document.getElementById('lpPack'); if(sel){ sel.innerHTML=''; env.packs.forEach(function(p){ var o=document.createElement('option'); o.value=p.id; o.textContent=p.name; sel.appendChild(o); }); if(env.activePack) sel.value=env.activePack; } }
     if(env&&env.creatures){ GLR.env.creatures=env.creatures; var cs=document.getElementById('glpCreature'); if(cs){ cs.innerHTML='<option value="-1">无 None</option>'; env.creatures.forEach(function(c,i){ var o=document.createElement('option'); o.value=i; o.textContent=c.name; cs.appendChild(o); }); } }
   };
   window.bbsGlSetWorld=function(world){ GLR.world=setList(world||[]); };
 
-  /* 选项面板 */
-  window.bbsGlTogglePanel=function(){ var p=document.getElementById('glPanel'); if(p) p.classList.toggle('collapsed'); var t=document.getElementById('glpToggle'); if(t) t.textContent=p.classList.contains('collapsed')?'▸':'▾'; };
+  /* ===== 光照面板（收纳于工具栏 #lightPop，场景绑定·可关键帧） ===== */
   function fmtTime(t){ var h=Math.floor(t*24); var m=Math.floor((t*24-h)*60); return (h<10?'0':'')+h+':'+(m<10?'0':'')+m; }
-  function bindPanel(){
+  /* 关键帧插值：数值线性，布尔/光影包取最近一帧 */
+  function lerpLight(a,b,f){
+    return { time:a.time+(b.time-a.time)*f, sun:a.sun+(b.sun-a.sun)*f, amb:a.amb+(b.amb-a.amb)*f,
+             fog:a.fog+(b.fog-a.fog)*f, fogOn:f<0.5?a.fogOn:b.fogOn, shadow:f<0.5?a.shadow:b.shadow,
+             vign:f<0.5?a.vign:b.vign, tone:f<0.5?a.tone:b.tone, bloom:f<0.5?a.bloom:b.bloom, pack:f<0.5?a.pack:b.pack };
+  }
+  /* 播放头处的光照 = 场景关键帧插值（无关键帧则用场景默认） */
+  function applyLightAtCursor(){
+    if(GLR._lightEditing && Date.now() < GLR._lightEditing) return; /* 用户正在拖滑块，别抢 */
+    var keys = GLR.lightKeys, cur = (GLR._cursor||0), L = GLR.sceneLight || null;
+    if(keys && keys.length){
+      var lo=null, hi=null;
+      for(var i=0;i<keys.length;i++){ var k=keys[i]; if(k.tick<=cur) lo=k; if(k.tick>=cur && !hi) hi=k; }
+      if(lo && hi){ L = (lo.tick===hi.tick) ? lo.light : lerpLight(lo.light, hi.light, (cur-lo.tick)/(hi.tick-lo.tick)); }
+      else if(lo){ L = lo.light; } else if(hi){ L = hi.light; }
+    }
+    if(L){
+      GLR.env.time=L.time; GLR.env.sun=L.sun; GLR.env.amb=L.amb;
+      GLR.env.fogOn=L.fogOn; GLR.env.fog=L.fogOn?L.fog:0;
+      GLR.env.shadow=L.shadow; GLR.env.vign=L.vign; GLR.env.tone=L.tone; GLR.env.bloom=L.bloom;
+      if(L.pack) GLR.env.pack=L.pack;
+      if(GLR._syncLightControls) GLR._syncLightControls();
+    }
+  }
+  /* Java 推送当前场景光照（默认 + 关键帧 + 光影包列表）；初始化面板与预览 */
+  window.bbsGlSetSceneLight = function(data){
+    if(!data) return;
+    if(data.light) GLR.sceneLight = data.light;
+    if(data.keys) GLR.lightKeys = data.keys;
+    var sn = document.getElementById('lpSceneName');
+    if(sn) sn.textContent = data.sceneName ? ('· '+data.sceneName) : '';
+    var sel = document.getElementById('lpPack');
+    if(sel){ sel.innerHTML=''; var ps = data.packs || [{id:'vanilla',name:'原版 Vanilla'}]; ps.forEach(function(p){ var o=document.createElement('option'); o.value=p.id; o.textContent=p.name; sel.appendChild(o); }); if(data.activePack) sel.value=data.activePack; }
+    if(GLR.sceneLight) Object.assign(GLR.env, GLR.sceneLight);
+    if(GLR._syncLightControls) GLR._syncLightControls();
+  };
+  /* #lightPop 控件接线：所有改动即时更新 GLR.env 并回传 Java（场景绑定持久化；关键帧模式落到播放头） */
+  function bindLightPop(){
     function val(id){ return document.getElementById(id); }
-    function pushEnv(){ send('webglSetEnv', GLR.env); }
-    var t=val('glpTime'); if(t) t.oninput=function(){ GLR.env.time=(+t.value)/2400; val('glpTimeV').textContent=fmtTime(GLR.env.time); pushEnv(); };
-    var su=val('glpSun'); if(su) su.oninput=function(){ GLR.env.sun=(+su.value)/100; val('glpSunV').textContent=GLR.env.sun.toFixed(2); pushEnv(); };
-    var am=val('glpAmb'); if(am) am.oninput=function(){ GLR.env.amb=(+am.value)/100; val('glpAmbV').textContent=GLR.env.amb.toFixed(2); pushEnv(); };
-    var fg=val('glpFog'); if(fg) fg.onchange=function(){ GLR.env.fog=fg.checked?0.02:0.0; pushEnv(); };
-    var fc=val('glpFogCol'); if(fc) fc.oninput=function(){ var c=hex2rgb(fc.value); if(c) GLR.env.fogColor=c; pushEnv(); };
-    var fd=val('glpFogD'); if(fd) fd.oninput=function(){ GLR.env.fog=(+fd.value)/1000; val('glpFogV').textContent=GLR.env.fog.toFixed(3); pushEnv(); };
-    var sh=val('glpShadow'); if(sh) sh.onchange=function(){ GLR.env.shadow=sh.checked; };
-    var pk=val('glpPack'); if(pk) pk.onchange=function(){ GLR.env.pack=pk.value; applyPack(pk.value); pushEnv(); };
-    var cs=val('glpCreature'); if(cs) cs.onchange=function(){ GLR.env.creatureIndex=+cs.value; send('webglRequestCreature',{index:+cs.value}); };
-    var csc=val('glpCScl'); if(csc) csc.oninput=function(){ GLR.env.creatureScale=(+csc.value)/100; val('glpCSclV').textContent=GLR.env.creatureScale.toFixed(2); };
-    var crot=val('glpCRot'); if(crot) crot.oninput=function(){ GLR.env.creatureRot=+crot.value; val('glpCRotV').textContent=crot.value+'°'; };
-    var ct=val('glpCTint'); if(ct) ct.onchange=function(){ GLR.env.creatureTint=ct.checked; };
-    var ctc=val('glpCTintCol'); if(ctc) ctc.oninput=function(){ var c=hex2rgb(ctc.value); if(c) GLR.env.creatureTintColor=c; };
-    var vg=val('glpVign'); if(vg) vg.onchange=function(){ GLR.env.vign=vg.checked; };
-    var tn=val('glpTone'); if(tn) tn.onchange=function(){ GLR.env.tone=tn.checked; };
-    var bl=val('glpBloom'); if(bl) bl.onchange=function(){ GLR.env.bloom=bl.checked; };
+    function syncControls(){
+      var e=GLR.env, t;
+      t=val('lpTime'); if(t) t.value=Math.round(e.time*2400); var tv=val('lpTimeV'); if(tv) tv.textContent=fmtTime(e.time);
+      t=val('lpSun'); if(t) t.value=Math.round(e.sun*100); var suv=val('lpSunV'); if(suv) suv.textContent=e.sun.toFixed(2);
+      t=val('lpAmb'); if(t) t.value=Math.round(e.amb*100); var amv=val('lpAmbV'); if(amv) amv.textContent=e.amb.toFixed(2);
+      t=val('lpFog'); if(t) t.value=Math.round(e.fog*1000); var fgv=val('lpFogV'); if(fgv) fgv.textContent=e.fog.toFixed(3);
+      t=val('lpFogOn'); if(t) t.checked=!!e.fogOn;
+      t=val('lpShadow'); if(t) t.checked=!!e.shadow;
+      t=val('lpVign'); if(t) t.checked=!!e.vign;
+      t=val('lpTone'); if(t) t.checked=!!e.tone;
+      t=val('lpBloom'); if(t) t.checked=!!e.bloom;
+      t=val('lpPack'); if(t && e.pack) t.value=e.pack;
+    }
+    function pushLight(){
+      var e=GLR.env, key = val('lpKey') && val('lpKey').checked, req = {
+        time:e.time, sun:e.sun, amb:e.amb, fog:(e.fogOn?e.fog:0), fogOn:!!e.fogOn,
+        shadow:!!e.shadow, vign:!!e.vign, tone:!!e.tone, bloom:!!e.bloom, pack:e.pack||'vanilla' };
+      if(key){
+        req.key=true; var s=window.bbsState||{}; var tk=(s.cursor||0); req.tick=tk;
+        var snap={tick:tk, light:{time:e.time,sun:e.sun,amb:e.amb,fog:(e.fogOn?e.fog:0),fogOn:e.fogOn,shadow:e.shadow,vign:e.vign,tone:e.tone,bloom:e.bloom,pack:e.pack||'vanilla'}};
+        if(!GLR.lightKeys) GLR.lightKeys=[];
+        var exi=-1; for(var i=0;i<GLR.lightKeys.length;i++){ if(GLR.lightKeys[i].tick===tk){ exi=i; break; } }
+        if(exi>=0) GLR.lightKeys[exi]=snap; else GLR.lightKeys.push(snap);
+        GLR.lightKeys.sort(function(a,b){return a.tick-b.tick;});
+      }
+      send('setSceneLight', req);
+    }
+    var lp=val('lightPop'); if(lp) lp.addEventListener('input', function(){ GLR._lightEditing = Date.now()+400; });
+    var lb=val('btnLight'); if(lb) lb.onclick=function(){ if(lp) lp.style.display = (lp.style.display==='none' ? 'block' : 'none'); };
+    var t=val('lpTime'); if(t) t.oninput=function(){ GLR.env.time=(+t.value)/2400; var tv=val('lpTimeV'); if(tv) tv.textContent=fmtTime(GLR.env.time); pushLight(); };
+    var su=val('lpSun'); if(su) su.oninput=function(){ GLR.env.sun=(+su.value)/100; var suv=val('lpSunV'); if(suv) suv.textContent=GLR.env.sun.toFixed(2); pushLight(); };
+    var am=val('lpAmb'); if(am) am.oninput=function(){ GLR.env.amb=(+am.value)/100; var amv=val('lpAmbV'); if(amv) amv.textContent=GLR.env.amb.toFixed(2); pushLight(); };
+    var fg=val('lpFog'); if(fg) fg.oninput=function(){ GLR.env.fog=(+fg.value)/1000; var fgv=val('lpFogV'); if(fgv) fgv.textContent=GLR.env.fog.toFixed(3); pushLight(); };
+    var fo=val('lpFogOn'); if(fo) fo.onchange=function(){ GLR.env.fogOn=fo.checked; if(!fo.checked) GLR.env.fog=0; pushLight(); };
+    var sh=val('lpShadow'); if(sh) sh.onchange=function(){ GLR.env.shadow=sh.checked; pushLight(); };
+    var vg=val('lpVign'); if(vg) vg.onchange=function(){ GLR.env.vign=vg.checked; pushLight(); };
+    var tn=val('lpTone'); if(tn) tn.onchange=function(){ GLR.env.tone=tn.checked; pushLight(); };
+    var bl=val('lpBloom'); if(bl) bl.onchange=function(){ GLR.env.bloom=bl.checked; pushLight(); };
+    var pk=val('lpPack'); if(pk) pk.onchange=function(){ GLR.env.pack=pk.value; pushLight(); };
+    var rst=val('lpReset'); if(rst) rst.onclick=function(){ var d=GLR.sceneLight||{time:0.5,sun:1.0,amb:1.0,fog:0.02,fogOn:true,shadow:true,vign:true,tone:true,bloom:false,pack:'vanilla'}; Object.assign(GLR.env,d); syncControls(); pushLight(); };
+    GLR._syncLightControls = syncControls;
+    syncControls();
   }
   function hex2rgb(h){ h=h.replace('#',''); if(h.length<6) return null; return [parseInt(h.substr(0,2),16)/255,parseInt(h.substr(2,2),16)/255,parseInt(h.substr(4,2),16)/255]; }
   function applyPack(id){
@@ -5647,7 +5638,7 @@ GLR._glslDirty = true;
   /* 内置光影包默认不激活，仅在面板下拉选中时经 applyPack 挂载（模组插件不受此限） */
   GLR._packs['golden'].plugin._builtin=true; GLR._packs['night'].plugin._builtin=true;
 
-  bindPanel();
+  bindLightPop();
   send('webglRequestEnv', {});
   send('webglRequestModels', {});
   send('webglRequestWorld', {});

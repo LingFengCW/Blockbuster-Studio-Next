@@ -1956,6 +1956,9 @@ public class EditorBridge implements IHtmlBridge
             case "webglSetEnv":
                 WEBGL_LAST_ENV = req.deepCopy();
                 break;
+            case "setSceneLight":
+                setSceneLight(panel, req);
+                break;
             case "webglRequestCreature":
                 pushWebglCreature(panel, req.has("index") ? req.get("index").getAsInt() : -1);
                 break;
@@ -2324,9 +2327,6 @@ public class EditorBridge implements IHtmlBridge
             case "setCameraMode":
                 panel.getController().setPov(req.get("mode").getAsInt());
                 break;
-            case "recordCharacter":
-                recordCharacter(panel, req.has("index") ? req.get("index").getAsInt() : -1);
-                break;
             case "recordToAction":
                 recordToAction(panel, req.has("index") ? req.get("index").getAsInt() : -1);
                 break;
@@ -2357,13 +2357,6 @@ public class EditorBridge implements IHtmlBridge
                 hudRelocation = on;
                 hudRect = on ? new float[]{0.03f, 0.03f, 0.94f, 0.94f} : new float[]{0f, 0f, 1f, 1f};
                 refreshHtml();
-                break;
-            }
-            case "recordCamera":
-            {
-                int ci = req.has("index") ? req.get("index").getAsInt() : -1;
-
-                recordCamera(panel, ci);
                 break;
             }
             case "deleteCamera":
@@ -3159,165 +3152,16 @@ public class EditorBridge implements IHtmlBridge
      * 用于修复「编辑器默认选中了场景却不自动进世界」——此前只有 HTML 的 openScene 动作走了这条路，
      * 而 dashboard 菜单 / 编辑器打开路径（UISceneMenu.openScene）只选中场景、不进世界。
      */
+    /* 进世界逻辑已删除（泠沨铁律：编辑器永不进世界，预览完全由网页 WebGL 渲染）。 */
     public static void enterCurrentSceneWorld()
     {
-        enterSceneWorld((UIFilmPanel) null);
     }
 
     /** 核心：进入指定名称的绑定世界预览。 {@link #enterSceneWorld(UIFilmPanel)} 从"当前场景"
      *  推导 world；序列自动进预览（Task #18）则直接传入解析出的场景世界名，二者共用此实现。 */
+    /* 进世界逻辑已删除（泠沨铁律：编辑器永不进世界，预览完全由网页 WebGL 渲染）。 */
     private static void enterSceneWorldNamed(UIFilmPanel panel, String world)
     {
-        Minecraft mc = Minecraft.getInstance();
-
-        if (world == null || world.isEmpty())
-        {
-            BBSMod.LOGGER.warn("[EditorBridge] enterSceneWorld: target scene has no bound world (background empty) - nothing to enter");
-            return;
-        }
-
-        UIDashboard dashboard = BBSModClient.getDashboard();
-        UIFilmPanel target = panel != null ? panel : (dashboard == null ? null : dashboard.getPanel(UIFilmPanel.class));
-
-        /* The editor is an overlay on top of a live world, so mc.level != null
-         * is the NORMAL case after the first scene entry, not a reason to bail.
-         * Branch on which world is loaded instead: same world is a no-op, any
-         * other world (preview-owned or the user's own) is unloaded and
-         * replaced, and no level at all is a plain open. */
-        boolean inLevel = mc.level != null;
-        String loaded = inLevel ? resolveLoadedWorldName(mc) : "";
-
-        if (inLevel && (world.equals(loaded) || (isReservedWorld(loaded) && world.equals(previewSourceWorld))))
-        {
-            BBSMod.LOGGER.info("[EditorBridge] enterSceneWorld: already previewing bound world '{}' - reusing it", world);
-
-            owningPreviewWorld = true;
-            inWorld = true;
-            loadedPreviewWorldName = loaded.isEmpty() ? world : loaded;
-            refreshHtml();
-            return;
-        }
-
-        if (!beginWorldSwitch())
-        {
-            BBSMod.LOGGER.warn("[EditorBridge] enterSceneWorld: a world switch is already in flight - ignoring request for '{}'", world);
-            return;
-        }
-
-        try
-        {
-            /* Keep the browser alive across the teardown: clearClientLevel
-             * unhooks the dashboard screen, which closes the film panel and
-             * would otherwise destroy the MCEF editor instance. */
-            if (target != null)
-            {
-                target.setKeepBrowserAlive(true);
-            }
-
-            markEnteringWorld();
-            setPreviewError("");
-            owningPreviewWorld = true;
-            loadedPreviewWorldName = null;
-            previewSourceWorld = null;
-            inWorld = false;
-
-            if (inLevel)
-            {
-                BBSMod.LOGGER.info("[EditorBridge] enterSceneWorld: switching away from '{}' to preview '{}' (source '{}')", loaded, PREVIEW_WORLD, world);
-
-                Film old = target == null ? null : target.getData();
-
-                if (old != null)
-                {
-                    Films.stopFilm(old.getId());
-                }
-
-                /* Closing the current level releases its session.lock so the old
-                 * bbs_preview can be deleted/copied safely below. */
-                mc.clearClientLevel(null);
-            }
-            else
-            {
-                BBSMod.LOGGER.info("[EditorBridge] enterSceneWorld: copying '{}' -> '{}' for preview", world, PREVIEW_WORLD);
-            }
-
-            /* Copy the scene's bound world into the reserved preview world (delete
-             * the stale copy first), then open THAT. Skips the copy when the
-             * source is unchanged so re-entering the same scene is instant. */
-            boolean copied = copyWorldIfChanged(world, PREVIEW_WORLD);
-            String openName = copied ? PREVIEW_WORLD : world;
-
-            loadedPreviewWorldName = openName;
-            previewSourceWorld = copied ? world : null;
-
-            if (!copied)
-            {
-                BBSMod.LOGGER.warn("[EditorBridge] enterSceneWorld: copy '{}' -> '{}' failed, opening source directly", world, PREVIEW_WORLD);
-            }
-
-            mc.createWorldOpenFlows().openWorld(openName, () ->
-            {
-                endWorldSwitch();
-                clearEnteringWorld();
-
-                /* Diagnostic: confirms whether MC's world load actually completed and
-                 * fired this callback. If the log shows "opening bound world" but never
-                 * this line, the hang is inside MC's native world loading (e.g. the
-                 * scene's bound save is missing/corrupt), not in our post-load setup. */
-                BBSMod.LOGGER.info("[EditorBridge] enterSceneWorld: openWorld callback fired (world loaded, completing entry)");
-
-                setPreviewError("");
-
-                if (owningPreviewWorld)
-                {
-                    try
-                    {
-                        reopenEditorUi();
-                        inWorld = true;
-                        spawnReplayActors(target);
-
-                        Film film = target == null ? null : target.getData();
-
-                        if (film != null)
-                        {
-                            /* Start the Film playing in the preview world so replays
-                             * animate along their keyframes, and drive the camera via
-                             * the editor runner. Keep withCamera=false so the runner
-                             * (not a second conflicting controller) owns the camera. */
-                            Films.stopFilm(film.getId());
-                            Films.playFilm(film, false);
-
-                            target.setCursor(0);
-                            target.getRunner().setWork(film.camera);
-                            target.getRunner().toggle(0);
-                        }
-                    }
-                    catch (Throwable t)
-                    {
-                        /* A failure in post-load setup (spawning replay actors,
-                         * starting the film, toggling the camera runner, ...) must
-                         * NOT propagate out of the openWorld callback: doing so
-                         * aborts MC's world-load finalisation and leaves the
-                         * LoadingOverlay up forever ("stuck on loading"). Log and
-                         * keep the world usable instead. */
-                        BBSMod.LOGGER.error("[EditorBridge] enterSceneWorld post-load setup failed (world still loaded)", t);
-
-                        setPreviewError("世界已加载，但回放初始化失败：" + t);
-                    }
-                }
-            });
-        }
-        catch (Throwable t)
-        {
-            endWorldSwitch();
-            clearEnteringWorld();
-            owningPreviewWorld = false;
-            loadedPreviewWorldName = null;
-            previewSourceWorld = null;
-            BBSMod.LOGGER.error("[EditorBridge] enterSceneWorld failed to open world '{}'", world, t);
-
-            setPreviewError("进入世界失败：" + t);
-        }
     }
 
     /**
@@ -3555,82 +3399,9 @@ public class EditorBridge implements IHtmlBridge
         refreshLeashBones(filmId);
     }
 
-    /**
-     * Leave the preview world (or any world the editor opened) and restore the
-     * editor overlay without joining a separate world. Mirrors closeEditor's
-     * clearClientLevel but keeps the editor open.
-     */
+    /* 进世界逻辑已删除（泠沨铁律：编辑器永不进/退世界，预览完全由网页 WebGL 渲染）。 */
     public static void exitPreviewWorld()
     {
-        if (exitingPreviewWorld)
-        {
-            return;
-        }
-
-        exitingPreviewWorld = true;
-
-        try
-        {
-            Minecraft mc = Minecraft.getInstance();
-
-            if (mc.level != null)
-            {
-                /* Remove any editor-spawned replay actors before tearing down the level. */
-                UIDashboard dashboard = BBSModClient.getDashboard();
-                UIFilmPanel filmPanel = dashboard == null ? null : dashboard.getPanel(UIFilmPanel.class);
-                Film film = filmPanel == null ? null : filmPanel.getData();
-
-                if (film != null)
-                {
-                    Map<String, Integer> oldMap = BBSModClient.getFilms().actors.get(film.getId());
-
-                    if (oldMap != null)
-                    {
-                        ServerLevel serverLevel = previewServerLevel();
-                        IntegratedServer server = mc.getSingleplayerServer();
-
-                        if (serverLevel != null && server != null)
-                        {
-                            server.submit(() -> discardFrom(oldMap, serverLevel));
-                        }
-                        else
-                        {
-                            discardFrom(oldMap, mc.level);
-                        }
-                    }
-                }
-
-                /* Release preview playback and stop the camera runner so the
-                 * actors freeze and the camera returns to the editor on exit. */
-                if (film != null)
-                {
-                    Films.stopFilm(film.getId());
-                }
-
-                if (filmPanel != null && filmPanel.getRunner() != null)
-                {
-                    filmPanel.getRunner().setPlaying(false);
-                }
-
-                /* Keep the editor interface on screen: clear the level with no
-                 * replacement screen (the MC title screen is never shown); the
-                 * editor overlay is restored on the next tick by reopenEditorUi
-                 * below, so exiting preview never kicks the user out. */
-                mc.clearClientLevel(null);
-            }
-
-            clearEnteringWorld();
-            owningPreviewWorld = false;
-            inWorld = false;
-            loadedPreviewWorldName = null;
-            previewSourceWorld = null;
-            endWorldSwitch();
-            reopenEditorUi();
-        }
-        finally
-        {
-            exitingPreviewWorld = false;
-        }
     }
 
     private static void createCamera(UIFilmPanel panel, String name)
@@ -4419,6 +4190,7 @@ public class EditorBridge implements IHtmlBridge
 
             panel.assetBin.refresh();
             panel.openScene(scene);
+            pushSceneLight(scene);
             refreshHtml();
         });
     }
@@ -6065,6 +5837,134 @@ public class EditorBridge implements IHtmlBridge
         {
             MCEFUI.injectScript(pjs);
         }
+
+        /* 场景绑定光照：初始化/刷新时把当前场景的光照与关键帧推给网页面板。 */
+        pushSceneLight(SceneManager.get() == null ? null : SceneManager.get().getCurrent());
+    }
+
+    /**
+     * 场景绑定光照：把场景默认光照 + 光照关键帧 + 光影包列表推给网页面板。
+     * 面板据此初始化 #lightPop 控件，并在播放头处插值驱动 WebGL 预览。
+     */
+    private static void pushSceneLight(Scene scene)
+    {
+        Scene.LightSettings l = (scene == null || scene.light == null) ? new Scene.LightSettings() : scene.light;
+
+        JsonObject o = new JsonObject();
+        o.addProperty("sceneName", scene == null ? "" : scene.name);
+
+        JsonObject light = new JsonObject();
+        light.addProperty("time", l.time);
+        light.addProperty("sun", l.sun);
+        light.addProperty("amb", l.amb);
+        light.addProperty("fog", l.fog);
+        light.addProperty("fogOn", l.fogOn);
+        light.addProperty("shadow", l.shadow);
+        light.addProperty("vign", l.vign);
+        light.addProperty("tone", l.tone);
+        light.addProperty("bloom", l.bloom);
+        light.addProperty("pack", l.pack);
+        o.add("light", light);
+
+        JsonArray keys = new JsonArray();
+
+        if (scene != null && scene.lightKeys != null)
+        {
+            for (Scene.LightKeyframe k : scene.lightKeys)
+            {
+                Scene.LightSettings kl = k.light == null ? new Scene.LightSettings() : k.light;
+                JsonObject ko = new JsonObject();
+                ko.addProperty("tick", k.tick);
+
+                JsonObject lo = new JsonObject();
+                lo.addProperty("time", kl.time);
+                lo.addProperty("sun", kl.sun);
+                lo.addProperty("amb", kl.amb);
+                lo.addProperty("fog", kl.fog);
+                lo.addProperty("fogOn", kl.fogOn);
+                lo.addProperty("shadow", kl.shadow);
+                lo.addProperty("vign", kl.vign);
+                lo.addProperty("tone", kl.tone);
+                lo.addProperty("bloom", kl.bloom);
+                lo.addProperty("pack", kl.pack);
+                ko.add("light", lo);
+                keys.add(ko);
+            }
+        }
+
+        o.add("keys", keys);
+
+        JsonArray packs = new JsonArray();
+        packs.add(webglPack("vanilla", "原版 Vanilla"));
+        packs.add(webglPack("golden", "黄金时刻"));
+        packs.add(webglPack("night", "夜晚"));
+        o.add("packs", packs);
+        o.addProperty("activePack", l.pack);
+
+        MCEFUI.injectScript("window.bbsGlSetSceneLight && window.bbsGlSetSceneLight(" + o + ");");
+    }
+
+    /**
+     * 编辑器光照面板回调：把改动写入当前场景（默认光照 + 可关键帧的光照关键帧）并落盘。
+     * key=true 时在播放头 tick 处记录/覆盖一帧光照关键帧。
+     */
+    private static void setSceneLight(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
+
+        if (scene == null)
+        {
+            return;
+        }
+
+        Scene.LightSettings ls = scene.light == null ? new Scene.LightSettings() : scene.light;
+
+        if (req.has("time")) ls.time = req.get("time").getAsFloat();
+        if (req.has("sun")) ls.sun = req.get("sun").getAsFloat();
+        if (req.has("amb")) ls.amb = req.get("amb").getAsFloat();
+        if (req.has("fog")) ls.fog = req.get("fog").getAsFloat();
+        if (req.has("fogOn")) ls.fogOn = req.get("fogOn").getAsBoolean();
+        if (req.has("shadow")) ls.shadow = req.get("shadow").getAsBoolean();
+        if (req.has("vign")) ls.vign = req.get("vign").getAsBoolean();
+        if (req.has("tone")) ls.tone = req.get("tone").getAsBoolean();
+        if (req.has("bloom")) ls.bloom = req.get("bloom").getAsBoolean();
+        if (req.has("pack")) ls.pack = req.get("pack").getAsString();
+
+        scene.light = ls;
+
+        boolean key = req.has("key") && req.get("key").getAsBoolean();
+        int tick = req.has("tick") ? req.get("tick").getAsInt() : -1;
+
+        if (key && tick >= 0)
+        {
+            if (scene.lightKeys == null) scene.lightKeys = new java.util.ArrayList<>();
+
+            Scene.LightKeyframe found = null;
+
+            for (Scene.LightKeyframe k : scene.lightKeys)
+            {
+                if (k.tick == tick)
+                {
+                    found = k;
+                    break;
+                }
+            }
+
+            if (found == null)
+            {
+                found = new Scene.LightKeyframe();
+                found.tick = tick;
+                scene.lightKeys.add(found);
+            }
+
+            /* 快照该帧完整光照：lerp(ls, ls, 0) 复制一份，避免共享引用。 */
+            found.light = Scene.LightSettings.lerp(ls, ls, 0F);
+
+            scene.lightKeys.sort((a, b) -> Integer.compare(a.tick, b.tick));
+        }
+
+        scenes.saveIndex();
     }
 
     /** 把选中的生物(角色)模型作为可染色/缩放的额外模型转发到页面。 */
@@ -7431,6 +7331,7 @@ public class EditorBridge implements IHtmlBridge
             {
                 panel.save();
                 panel.openScene(scene);
+                pushSceneLight(scene);
 
                 activeSequenceId = null;
 

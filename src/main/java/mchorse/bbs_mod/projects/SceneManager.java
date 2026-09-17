@@ -1,5 +1,7 @@
 package mchorse.bbs_mod.projects;
 
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
 import mchorse.bbs_mod.data.DataStorageUtils;
 import mchorse.bbs_mod.data.types.BaseType;
 import mchorse.bbs_mod.data.types.MapType;
@@ -45,6 +47,9 @@ public class SceneManager
 
     private static SceneManager instance;
     private static String boundProjectId;
+
+    /** 光照（场景绑定）在索引里以 JSON 字符串存储，避免改动 MapType 结构。 */
+    private static final Gson GSON = new Gson();
 
     private final BBSProject project;
     private final FilmManager films;
@@ -175,6 +180,28 @@ public class SceneManager
                 Scene scene = new Scene(id, name.isEmpty() ? id : name, entry.getLong("createdAt", 0L));
 
                 scene.background = entry.getString("background");
+
+                /* 光照（场景绑定）：旧存档没有这些字段时回落到默认值。 */
+                String lightJson = entry.getString("light");
+
+                if (lightJson != null && !lightJson.isEmpty())
+                {
+                    try { scene.light = GSON.fromJson(lightJson, Scene.LightSettings.class); }
+                    catch (Exception ignored) {}
+                }
+
+                if (scene.light == null) scene.light = new Scene.LightSettings();
+
+                String keysJson = entry.getString("lightKeys");
+
+                if (keysJson != null && !keysJson.isEmpty())
+                {
+                    try { scene.lightKeys = GSON.fromJson(keysJson, new TypeToken<List<Scene.LightKeyframe>>() {}.getType()); }
+                    catch (Exception ignored) {}
+                }
+
+                if (scene.lightKeys == null) scene.lightKeys = new ArrayList<>();
+
                 this.scenes.add(scene);
             }
 
@@ -211,6 +238,10 @@ public class SceneManager
                 entry.putString("name", scene.name);
                 entry.putLong("createdAt", scene.createdAt);
                 entry.putString("background", scene.background);
+
+                /* 光照（场景绑定）：默认光照 + 光照关键帧，均为 JSON 字符串。 */
+                entry.putString("light", GSON.toJson(scene.light == null ? new Scene.LightSettings() : scene.light));
+                entry.putString("lightKeys", GSON.toJson(scene.lightKeys == null ? new ArrayList<Scene.LightKeyframe>() : scene.lightKeys));
 
                 list.put(scene.id, entry);
             }

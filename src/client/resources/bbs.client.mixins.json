@@ -20,8 +20,6 @@
         "LivingEntityRendererMixin",
         "GuiLoadingOverlayMixin",
         "HudRelocateMixin",
-        "SelectWorldScreenMixin",
-        "CreateWorldScreenMixin",
         "iris.CustomUniformsAccessor",
         "iris.CustomUniformsBuilderMixin",
         "iris.IrisMixin",
