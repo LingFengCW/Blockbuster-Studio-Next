@@ -5114,15 +5114,52 @@ var GLR = { gl:null, canvas:null, models:[], blocks:[], world:[], yaw:0.6, pitch
             whiteTex:null, fbo:null, fboTex:null, fboDepth:null, fboW:0, fboH:0,
             env:{ time:0.5, sun:1.0, amb:1.0, fog:0.02, fogColor:[0.6,0.72,0.85], shadow:true,
                   vign:true, tone:true, bloom:false, pack:'vanilla',
-                  creatures:[], creatureIndex:-1, creatureScale:1, creatureRot:0, creatureTint:false, creatureTintColor:[0.53,0.73,1.0] } };
-window.BBS = { plugins:[],
-               register:function(p){ if(p && p.id){ GLR.plugins.push(p); GLR._glslDirty=true; } },
-               env:GLR.env,
-               addModel:function(m){ if(m) GLR._extra.push(m); },
-               setGlsl:function(o){ if(!o) return; if(o.skyFS)GLR._glsl.skyFS=o.skyFS; if(o.sceneFS)GLR._glsl.sceneFS=o.sceneFS; if(o.postFS)GLR._glsl.postFS=o.postFS; GLR._glslDirty=true; },
-               recompile:function(){ GLR._glslDirty=true; },
-               _extra:[] };
+                  creatures:[], creatureIndex:-1, creatureScale:1, creatureRot:0, creatureTint:false, creatureTintColor:[0.53,0.73,1.0] },
+            /* gizmo / 动画状态 */
+            selected:-1, _transforms:[], _drag:null, _pick:null, _clock:0, _lastT:0, _cam:null };
+
+/* ===== 网页 WebGL 预览「大接口」：模组可经它改写渲染的任何环节 =====
+   设计原则（泠沨定稿）：
+   - 不写任何自创假光照，基线只复刻 26.2 原版光照；模组经接口实现"光影"。
+   - 函数足够多 + 允许直接注入任意代码（inject），让插件能植入任何逻辑。 */
+window.BBS = {
+  plugins:[],
+  /* 事件钩子：frame(每帧) / sun / lighting / preDraw / postDraw / finalize / transform */
+  _hooks:{},
+  on:function(ev, cb){ (this._hooks[ev]||(this._hooks[ev]=[])).push(cb); return this; },
+  _fire:function(ev, a){ var hs=this._hooks[ev]; if(hs) hs.forEach(function(cb){ try{cb(a);}catch(e){console.error('[BBS]',ev,e);} }); },
+  /* 注册一个插件对象（含 sun/lighting/preDraw/postDraw/finalize/transform 任一钩子） */
+  register:function(p){ if(p && p.id){ GLR.plugins.push(p); GLR._glslDirty=true; } return this; },
+  /* 直接注入任意代码：拿到 BBS/GLR/send 三个全局，自由改写渲染管线（最高权限入口） */
+  inject:function(code){ try{ (new Function('BBS','GLR','send', code))(window.BBS, GLR, send); }catch(e){ console.error('[BBS.inject]', e); } return this; },
+  /* 模型增删（转发到 _extra，走原版渲染管线） */
+  addModel:function(m){ if(m){ (m.ri===undefined)&&(m.ri=GLR._extra.length); GLR._extra.push(m); } return this; },
+  removeModel:function(i){ if(i>=0&&i<GLR._extra.length) GLR._extra.splice(i,1); return this; },
+  /* 即时网格：quads=[x,y,z,u,v,...] + texture(dataURL) + transform(16 矩阵)，不走场景缓存 */
+  addMesh:function(quads, texture, transform){ GLR._meshes.push({quads:quads||[], texture:texture||null, transform:transform||null}); return this; },
+  removeMesh:function(i){ if(i>=0&&i<GLR._meshes.length) GLR._meshes.splice(i,1); return this; },
+  /* 读取场景数据（供插件做自定义绘制 / 拾取 / 分析） */
+  getModels:function(){ return GLR.models; },
+  getWorld:function(){ return GLR.world; },
+  getBlocks:function(){ return GLR.blocks; },
+  getExtra:function(){ return GLR._extra; },
+  getMeshes:function(){ return GLR._meshes; },
+  /* 覆盖某角色的世界变换（绕过 Java 推送，用于插件程序化控制） */
+  setModelTransform:function(i, t){ if(GLR._transforms[i]) Object.assign(GLR._transforms[i], t); return this; },
+  setModelTransformExtra:function(i, t){ if(GLR._extra[i]) Object.assign(GLR._extra[i], t); return this; },
+  /* GLSL 覆盖：skyFS / sceneFS / postFS 任一，传 null 复位为原版 */
+  setGlsl:function(o){ if(!o) return this; if(o.skyFS!==undefined)GLR._glsl.skyFS=o.skyFS; if(o.sceneFS!==undefined)GLR._glsl.sceneFS=o.sceneFS; if(o.postFS!==undefined)GLR._glsl.postFS=o.postFS; GLR._glslDirty=true; return this; },
+  recompile:function(){ GLR._glslDirty=true; return this; },
+  /* 时间 / 游标 */
+  getTime:function(){ return GLR.env.time; },
+  setTime:function(t){ GLR.env.time=t; send('webglSetEnv', GLR.env); return this; },
+  getCursor:function(){ return GLR._cursor; },
+  /* 原版光照基础量（模组可调用或参考）—— vanillaSun/norm3/cross/mModel 在 IIFE 内定义后赋值 */
+  _extra:[], _meshes:[]
+};
 GLR._extra = window.BBS._extra;
+GLR._meshes = window.BBS._meshes;
+GLR.plugins = window.BBS.plugins; /* register()/applyPack() 写 GLR.plugins，draw() 读 BBS.plugins，两处必须同源 */
 GLR._glsl = { skyFS:null, sceneFS:null, postFS:null };
 GLR._glslDirty = true;
 
@@ -5142,6 +5179,8 @@ GLR._glslDirty = true;
 
   /* 原版固定双方向光（与 Minecraft Lighting UBO 一致） */
   var L0 = norm3(0.2,1.0,-0.7), L1 = norm3(-0.2,1.0,0.7);
+  /* 与 Java WEBGL_* 常量保持一致：1 方块水平=H，垂直压缩 VS 并整体下移 VB，海平面 SEA */
+  var WEBGL_H = 0.08, WEBGL_VS = 0.06, WEBGL_VB = -1.0, WEBGL_SEA = 64;
 
   /* 原版天球太阳几何 + skyDarken */
   function vanillaSun(time){
@@ -5157,7 +5196,10 @@ GLR._glslDirty = true;
   var SKY_VS = 'attribute vec2 aXY;varying vec2 vXY;void main(){vXY=aXY;gl_Position=vec4(aXY,1.0,1.0);}';
   var SKY_FS = 'precision mediump float;varying vec2 vXY;'
     + 'uniform vec3 uFwd,uRight,uUp,uSunDir,uHorizon,uZenith,uSunColor;'
-    + 'uniform float uFov,uAspect,uSunGlow,uNight;'
+    + 'uniform float uFov,uAspect,uSunGlow,uNight,uTime;'
+    + 'float h21(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}'
+    + 'float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);float a=h21(i),b=h21(i+vec2(1.0,0.0)),c=h21(i+vec2(0.0,1.0)),d=h21(i+vec2(1.0,1.0));return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}'
+    + 'float fbm(vec2 p){float v=0.0,a=0.5;for(int i=0;i<5;i++){v+=a*vnoise(p);p=p*2.03+vec2(1.7,9.2);a*=0.5;}return v;}'
     + 'void main(){'
     + ' vec3 ray=normalize(uFwd+vXY.x*tan(uFov*0.5)*uAspect*uRight+vXY.y*tan(uFov*0.5)*uUp);'
     + ' float h=clamp(ray.y*0.5+0.5,0.0,1.0);'
@@ -5167,6 +5209,14 @@ GLR._glslDirty = true;
     + ' sky=mix(sky,uSunColor,glow*0.4);'
     + ' float sd=max(dot(ray,normalize(uSunDir)),0.0);'
     + ' sky+=uSunColor*pow(sd,360.0)*1.5;'
+    /* 云层：把视线投射到虚拟云平面，取 fbm 噪声做蓬松感；随时间漂移，只在昼间可见 */
+    + ' if(ray.y>0.02){'
+    + '   vec2 cp=ray.xz/ray.y*7.0+vec2(uTime*0.04,uTime*0.015);'
+    + '   float cl=fbm(cp);'
+    + '   cl=smoothstep(0.45,0.85,cl);'
+    + '   float band=smoothstep(0.02,0.18,ray.y)*(1.0-smoothstep(0.45,0.85,ray.y));'
+    + '   sky=mix(sky,vec3(1.0,1.0,1.0),cl*band*(1.0-uNight*0.85));'
+    + ' }'
     + ' gl_FragColor=vec4(sky,1.0);}';
   var SCENE_VS = 'attribute vec3 aPos;attribute vec3 aNormal;attribute vec2 aUV;uniform mat4 uProj,uView,uModel;varying vec2 vUV;varying vec3 vN;varying vec3 vWorld;'
     + 'void main(){vec4 w=uModel*vec4(aPos,1.0);vWorld=w.xyz;vN=mat3(uModel)*aNormal;vUV=aUV;gl_Position=uProj*uView*w;}';
@@ -5207,7 +5257,7 @@ GLR._glslDirty = true;
     sceneP=prog(SCENE_VS, GLR._glsl.sceneFS||SCENE_FS);
     postP=prog(POST_VS, GLR._glsl.postFS||POST_FS);
     shadowP=prog(SHADOW_VS,SHADOW_FS);
-    skyL={xy:gl.getAttribLocation(skyP,'aXY'),fwd:gl.getUniformLocation(skyP,'uFwd'),right:gl.getUniformLocation(skyP,'uRight'),up:gl.getUniformLocation(skyP,'uUp'),sun:gl.getUniformLocation(skyP,'uSunDir'),hor:gl.getUniformLocation(skyP,'uHorizon'),zen:gl.getUniformLocation(skyP,'uZenith'),sunC:gl.getUniformLocation(skyP,'uSunColor'),fov:gl.getUniformLocation(skyP,'uFov'),asp:gl.getUniformLocation(skyP,'uAspect'),glow:gl.getUniformLocation(skyP,'uSunGlow'),night:gl.getUniformLocation(skyP,'uNight')};
+    skyL={xy:gl.getAttribLocation(skyP,'aXY'),fwd:gl.getUniformLocation(skyP,'uFwd'),right:gl.getUniformLocation(skyP,'uRight'),up:gl.getUniformLocation(skyP,'uUp'),sun:gl.getUniformLocation(skyP,'uSunDir'),hor:gl.getUniformLocation(skyP,'uHorizon'),zen:gl.getUniformLocation(skyP,'uZenith'),sunC:gl.getUniformLocation(skyP,'uSunColor'),fov:gl.getUniformLocation(skyP,'uFov'),asp:gl.getUniformLocation(skyP,'uAspect'),glow:gl.getUniformLocation(skyP,'uSunGlow'),night:gl.getUniformLocation(skyP,'uNight'),time:gl.getUniformLocation(skyP,'uTime')};
     scL={pos:gl.getAttribLocation(sceneP,'aPos'),nrm:gl.getAttribLocation(sceneP,'aNormal'),uv:gl.getAttribLocation(sceneP,'aUV'),proj:gl.getUniformLocation(sceneP,'uProj'),view:gl.getUniformLocation(sceneP,'uView'),model:gl.getUniformLocation(sceneP,'uModel'),l0:gl.getUniformLocation(sceneP,'uL0'),l1:gl.getUniformLocation(sceneP,'uL1'),cam:gl.getUniformLocation(sceneP,'uCamPos'),light:gl.getUniformLocation(sceneP,'uLight'),tintC:gl.getUniformLocation(sceneP,'uTintC'),tintM:gl.getUniformLocation(sceneP,'uTintMix'),fogC:gl.getUniformLocation(sceneP,'uFogColor'),fogD:gl.getUniformLocation(sceneP,'uFogDens'),tex:gl.getUniformLocation(sceneP,'uTex'),hasTex:gl.getUniformLocation(sceneP,'uHasTex')};
     poL={xy:gl.getAttribLocation(postP,'aXY'),src:gl.getUniformLocation(postP,'uSrc'),texel:gl.getUniformLocation(postP,'uTexel'),vign:gl.getUniformLocation(postP,'uVign'),tone:gl.getUniformLocation(postP,'uTone'),bloom:gl.getUniformLocation(postP,'uBloom')};
     shL={pos:gl.getAttribLocation(shadowP,'aPos'),uv:gl.getAttribLocation(shadowP,'aUV'),proj:gl.getUniformLocation(shadowP,'uProj'),view:gl.getUniformLocation(shadowP,'uView'),model:gl.getUniformLocation(shadowP,'uModel'),a:gl.getUniformLocation(shadowP,'uA')};
@@ -5230,17 +5280,102 @@ GLR._glslDirty = true;
   gl.bindBuffer(gl.ARRAY_BUFFER, shQuad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,0,-1,0,0, 1,0,-1,1,0, 1,0,1,1,1, -1,0,1,0,1]), gl.STATIC_DRAW);
 
-  /* 相机交互 */
-  var dragging=false, lx=0, ly=0;
-  cv.addEventListener('pointerdown', function(e){ dragging=true; lx=e.clientX; ly=e.clientY; try{cv.setPointerCapture(e.pointerId);}catch(_){} });
-  cv.addEventListener('pointermove', function(e){ if(!dragging) return; GLR.yaw+=(e.clientX-lx)*0.01; GLR.pitch=Math.max(-1.35,Math.min(1.35,GLR.pitch+(e.clientY-ly)*0.01)); lx=e.clientX; ly=e.clientY; });
-  cv.addEventListener('pointerup', function(){ dragging=false; });
+  /* 相机交互 + 角色拖拽 gizmo */
+  var dragging=false, lx=0, ly=0, mode=null;
+  function canvasXY(e){ var r=cv.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; }
+  /* 把网页坐标(webgl)投影到屏幕像素，供拾取 */
+  function projectToScreen(p){
+    if(!GLR._cam) return null; var c=GLR._cam, x=p[0],y=p[1],z=p[2], v=c.view, P=c.proj;
+    var e0=v[0]*x+v[4]*y+v[8]*z+v[12], e1=v[1]*x+v[5]*y+v[9]*z+v[13], e2=v[2]*x+v[6]*y+v[10]*z+v[14], e3=v[3]*x+v[7]*y+v[11]*z+v[15];
+    var c0=P[0]*e0+P[4]*e1+P[8]*e2+P[12]*e3, c1=P[1]*e0+P[5]*e1+P[9]*e2+P[13]*e3, c3=P[3]*e0+P[7]*e1+P[11]*e2+P[15]*e3;
+    if(c3<=0) return null;
+    return [ (c0/c3*0.5+0.5)*c.w, (1-(c1/c3*0.5+0.5))*c.h ];
+  }
+  function pickActor(mx,my){
+    var best=-1, bestD=28*28;
+    for(var i=0;i<GLR.models.length;i++){
+      var tf=(GLR._transforms[i]||GLR.models[i]); if(!tf||tf.px===undefined) continue;
+      var s=projectToScreen([tf.px, tf.py+0.04, tf.pz]); if(!s) continue;
+      var dx=s[0]-mx, dy=s[1]-my, d=dx*dx+dy*dy; if(d<bestD){ bestD=d; best=i; }
+    }
+    return best;
+  }
+  function screenRay(mx,my){
+    if(!GLR._cam) return null; var c=GLR._cam;
+    var nx=2*(mx/c.w)-1, ny=1-2*(my/c.h), t=Math.tan(c.fovY*0.5);
+    var dir=[ c.fwd[0]+nx*t*c.aspect*c.right[0]+ny*t*c.up[0],
+              c.fwd[1]+nx*t*c.aspect*c.right[1]+ny*t*c.up[1],
+              c.fwd[2]+nx*t*c.aspect*c.right[2]+ny*t*c.up[2] ];
+    return norm3(dir[0],dir[1],dir[2]);
+  }
+  /* 拖拽射线与水平面(y=planeY)求交 → 网页坐标 */
+  function dragToWorld(mx,my,planeY){
+    if(!GLR._cam) return null; var c=GLR._cam, dir=screenRay(mx,my); if(!dir||Math.abs(dir[1])<1e-4) return null;
+    var t=(planeY-c.eye[1])/dir[1]; if(t<=0) return null;
+    return [ c.eye[0]+dir[0]*t, c.eye[1]+dir[1]*t, c.eye[2]+dir[2]*t ];
+  }
+  /* 与竖直面(法线=cam.right，过 through 点)求交 → 取 y 分量做升降 */
+  function dragToWorldV(mx,my,through){
+    if(!GLR._cam) return null; var c=GLR._cam, dir=screenRay(mx,my);
+    var denom=dir[0]*c.right[0]+dir[1]*c.right[1]+dir[2]*c.right[2]; if(Math.abs(denom)<1e-4) return null;
+    var t=((through[0]-c.eye[0])*c.right[0]+(through[1]-c.eye[1])*c.right[1]+(through[2]-c.eye[2])*c.right[2])/denom; if(t<=0) return null;
+    return [ c.eye[0]+dir[0]*t, c.eye[1]+dir[1]*t, c.eye[2]+dir[2]*t ];
+  }
+  cv.addEventListener('pointerdown', function(e){
+    var xy=canvasXY(e), ri=pickActor(xy[0],xy[1]);
+    if(ri>=0){ GLR.selected=ri; GLR._pick=ri; mode='actor'; try{cv.setPointerCapture(e.pointerId);}catch(_){} }
+    else { GLR.selected=-1; mode='orbit'; dragging=true; lx=e.clientX; ly=e.clientY; try{cv.setPointerCapture(e.pointerId);}catch(_){} }
+  });
+  cv.addEventListener('pointermove', function(e){
+    var xy=canvasXY(e);
+    if(mode==='actor' && GLR._pick>=0){
+      var tf=GLR._transforms[GLR._pick]||GLR.models[GLR._pick];
+      if(tf && tf.px!==undefined){
+        if(e.shiftKey){
+          var v=dragToWorldV(xy[0],xy[1],[tf.px,tf.py,tf.pz]);
+          if(v){ var by=(v[1]-WEBGL_VB)/WEBGL_VS+WEBGL_SEA; GLR._drag={ri:GLR._pick, px:tf.px, py:v[1], pz:tf.pz, ms:tf.ms, ry:tf.ry, rp:tf.rp, x:tf.px/WEBGL_H, y:by, z:tf.pz/WEBGL_H}; }
+        } else {
+          var w=dragToWorld(xy[0],xy[1], tf.py);
+          if(w){ var bx=w[0]/WEBGL_H, bz=w[2]/WEBGL_H, by2=(tf.py-WEBGL_VB)/WEBGL_VS+WEBGL_SEA; GLR._drag={ri:GLR._pick, px:w[0], py:tf.py, pz:w[2], ms:tf.ms, ry:tf.ry, rp:tf.rp, x:bx, y:by2, z:bz}; }
+        }
+      }
+      return;
+    }
+    if(mode==='orbit'){ GLR.yaw+=(e.clientX-lx)*0.01; GLR.pitch=Math.max(-1.35,Math.min(1.35,GLR.pitch+(e.clientY-ly)*0.01)); lx=e.clientX; ly=e.clientY; }
+  });
+  cv.addEventListener('pointerup', function(e){
+    if(mode==='actor' && GLR._drag){ var d=GLR._drag; send('setActorPos', { ri:d.ri, x:d.x, y:d.y, z:d.z, commit:true }); GLR._drag=null; }
+    mode=null; dragging=false; GLR._pick=-1;
+  });
   cv.addEventListener('wheel', function(e){ GLR.dist=Math.max(1.2,Math.min(60,GLR.dist*(e.deltaY>0?1.12:0.9))); e.preventDefault(); }, {passive:false});
 
   function persp(fovy, aspect, near, far){ var f=1/Math.tan(fovy/2), o=new Float32Array(16); o[0]=f/aspect; o[5]=f; o[10]=(far+near)/(near-far); o[11]=-1; o[14]=2*far*near/(near-far); return o; }
   function lookAt(eye, ctr, up){ var zx=eye[0]-ctr[0],zy=eye[1]-ctr[1],zz=eye[2]-ctr[2]; var zl=Math.hypot(zx,zy,zz)||1; zx/=zl; zy/=zl; zz/=zl; var xx=up[1]*zz-up[2]*zy, xy=up[2]*zx-up[0]*zz, xz=up[0]*zy-up[1]*zx; var xl=Math.hypot(xx,xy,xz)||1; xx/=xl; xy/=xl; xz/=xl; var yx=zy*xz-zz*xy, yy=zz*xx-zx*xz, yz=zx*xy-zy*xx; var o=new Float32Array(16); o[0]=xx;o[4]=xy;o[8]=xz;o[12]=-(xx*eye[0]+xy*eye[1]+xz*eye[2]); o[1]=yx;o[5]=yy;o[9]=yz;o[13]=-(yx*eye[0]+yy*eye[1]+yz*eye[2]); o[2]=zx;o[6]=zy;o[10]=zz;o[14]=-(zx*eye[0]+zy*eye[1]+zz*eye[2]); o[15]=1; return o; }
-  function mModel(x,y,z,s,ry){ var c=Math.cos(ry)*s, sn=Math.sin(ry)*s; return new Float32Array([c,0,-sn,0, 0,s,0,0, sn,0,c,0, x,y,z,1]); }
+  function mModel(x,y,z,s,ry,rp){ var c=Math.cos(ry), sn=Math.sin(ry), cp=Math.cos(rp||0), sp=Math.sin(rp||0);
+    return new Float32Array([
+      c*s, 0, sn*s, 0,
+      -sn*sp*s, cp*s, c*sp*s, 0,
+      -sn*cp*s, -sp*s, c*cp*s, 0,
+      x, y, z, 1
+    ]); }
+  /* 把原版光照基础量暴露给 BBS 大接口（在 IIFE 内定义后赋值，避免对象字面量阶段未定义） */
+  BBS.vanillaSun=vanillaSun; BBS.norm3=norm3; BBS.cross=cross; BBS.mModel=mModel;
   function ensureFbo(w,h){ if(GLR.fbo && GLR.fboW===w && GLR.fboH===h) return; if(GLR.fbo){ gl.deleteFramebuffer(GLR.fbo); gl.deleteTexture(GLR.fboTex); gl.deleteRenderbuffer(GLR.fboDepth); } GLR.fboTex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,GLR.fboTex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE); GLR.fboDepth=gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER,GLR.fboDepth); gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h); GLR.fbo=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,GLR.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,GLR.fboTex,0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,GLR.fboDepth); gl.bindFramebuffer(gl.FRAMEBUFFER,null); GLR.fboW=w; GLR.fboH=h; }
+
+  /* 选中角色脚下的高亮环（XZ 平面，朝上），按需生成一次 */
+  var ringBuf=null, ringCount=0;
+  function ensureRing(){
+    if(ringBuf) return;
+    var seg=48, inner=0.12, outer=0.16, verts=[];
+    for(var k=0;k<seg;k++){
+      var a0=k/seg*Math.PI*2, a1=(k+1)/seg*Math.PI*2, c0=Math.cos(a0), s0=Math.sin(a0), c1=Math.cos(a1), s1=Math.sin(a1);
+      var v0=[inner*c0,0,inner*s0], v1=[outer*c0,0,outer*s0], v2=[outer*c1,0,outer*s1], v3=[inner*c1,0,inner*s1];
+      [v0,v1,v2, v0,v2,v3].forEach(function(p){ verts.push(p[0],p[1],p[2], 0,1,0, 0,0); });
+    }
+    ringCount=verts.length/8;
+    ringBuf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,ringBuf);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+  }
 
   /* 把 quad 列表（每 quad 4 顶点 × [x,y,z,u,v]）展开成带面法线的交错顶点 */
   function buildMesh(entry){
@@ -5313,6 +5448,9 @@ GLR._glslDirty = true;
     var right=norm3(cross(fwd,[0,1,0])); var up=cross(right,fwd);
     var proj=persp(60*Math.PI/180, w/h, 0.05, 600);
     var view=lookAt(eye,ctr,[0,1,0]);
+    /* 供 gizmo 拾取 / 拖拽射线使用 */
+    GLR._cam={eye:eye, ctr:ctr, fwd:fwd, right:right, up:up, fovY:60*Math.PI/180, aspect:w/h, w:w, h:h, proj:proj, view:view};
+    var nowT=performance.now(); GLR._clock += GLR._lastT? Math.min(0.05,(nowT-GLR._lastT)/1000):0; GLR._lastT=nowT;
 
     ensureFbo(w,h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, GLR.fbo);
@@ -5330,6 +5468,7 @@ GLR._glslDirty = true;
     gl.uniform3f(skyL.sun,sun.dir[0],sun.dir[1],sun.dir[2]);
     gl.uniform3f(skyL.hor,0.55,0.7,0.9); gl.uniform3f(skyL.zen,0.18,0.42,0.85); gl.uniform3f(skyL.sunC,1.0,0.85,0.55);
     gl.uniform1f(skyL.fov,60*Math.PI/180); gl.uniform1f(skyL.asp,w/h);
+    if(skyL.time) gl.uniform1f(skyL.time, GLR._clock);
     var glow=(sun.dir[1]>-0.1&&sun.dir[1]<0.35)?(1.0-Math.abs(sun.dir[1])*2.8)*day:0; glow=Math.max(0,glow);
     gl.uniform1f(skyL.glow,glow); gl.uniform1f(skyL.night,night);
     gl.drawArrays(gl.TRIANGLES,0,6);
@@ -5345,16 +5484,40 @@ GLR._glslDirty = true;
     gl.uniform1f(scL.fogD,e.fog); gl.uniform3f(scL.fogC,e.fogColor[0],e.fogColor[1],e.fogColor[2]);
 
     function renderList(list, modelFn, perMesh){
-      (list||[]).forEach(function(m){
+      (list||[]).forEach(function(m,i){
         if(!bindScene(m)) return;
-        var mm = modelFn? modelFn(m) : mModel(m.pos?m.pos[0]:0, m.pos?m.pos[1]:0, m.pos?m.pos[2]:0, 1, 0);
+        var mm = modelFn? modelFn(m,i) : mModel(m.pos?m.pos[0]:0, m.pos?m.pos[1]:0, m.pos?m.pos[2]:0, 1, 0);
         gl.uniformMatrix4fv(scL.model,false,mm);
-        if(perMesh) perMesh(m);
+        if(perMesh) perMesh(m,i);
         gl.drawArrays(gl.TRIANGLES,0,m.count);
       });
     }
     var charOff=0;
-    renderList(GLR.models, function(m){ var o=(m.index||0)*2.2; return mModel(o,0,0,1,0); });
+    /* 角色：优先用 Java 推送的实时变换（bbsGlSetTransforms），拖拽中则取本地覆盖 */
+    renderList(GLR.models, function(m, i){
+      var tf = (GLR._drag && GLR._drag.ri===i) ? GLR._drag : (GLR._transforms[i] || m);
+      var px, py, pz, ms, ry, rp;
+      if(tf && tf.px!==undefined){ px=tf.px; py=tf.py; pz=tf.pz; ms=(tf.ms!==undefined?tf.ms:1); ry=tf.ry||0; rp=tf.rp||0; }
+      else { px=(m.index||i)*2.2; py=0; pz=0; ms=1; ry=0; rp=0; }
+      return mModel(px,py,pz,ms,ry,rp);
+    }, function(m,i){ if(i===GLR.selected){ gl.uniform3f(scL.tintC,0.2,0.9,1.0); gl.uniform1f(scL.tintM,0.35); } });
+    /* 选中角色的脚下高亮环 */
+    if(GLR.selected>=0){
+      var stf=(GLR._drag&&GLR._drag.ri===GLR.selected)?GLR._drag:(GLR._transforms[GLR.selected]||GLR.models[GLR.selected]);
+      if(stf && stf.px!==undefined){
+        ensureRing();
+        gl.useProgram(sceneP);
+        gl.bindBuffer(gl.ARRAY_BUFFER,ringBuf);
+        gl.vertexAttribPointer(scL.pos,3,gl.FLOAT,false,32,0);
+        gl.vertexAttribPointer(scL.uv,2,gl.FLOAT,false,32,12);
+        gl.vertexAttribPointer(scL.nrm,3,gl.FLOAT,false,32,20);
+        gl.enableVertexAttribArray(scL.pos); gl.enableVertexAttribArray(scL.uv); gl.enableVertexAttribArray(scL.nrm);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,GLR.whiteTex);
+        gl.uniform1f(scL.hasTex,0); gl.uniform3f(scL.tintC,0.2,0.9,1.0); gl.uniform1f(scL.tintM,0.85);
+        gl.uniformMatrix4fv(scL.model,false, mModel(stf.px, stf.py-0.005, stf.pz, 1, 0, 0));
+        gl.drawArrays(gl.TRIANGLES,0,ringCount);
+      }
+    }
     renderList(GLR.blocks, function(m){ return mModel(m.pos[0],m.pos[1],m.pos[2],1,0); });
     renderList(GLR.world, function(m){ return mModel(m.pos[0],m.pos[1],m.pos[2],1,0); });
     /* 模组转发的额外模型（生物模型转发等） */
@@ -5411,6 +5574,13 @@ GLR._glslDirty = true;
   }
   window.bbsGlSetScene=applyScene;
   window.bbsGlSetModels=function(d){ applyScene({models:(d&&d.models)||[]}); };
+  /* Java 推送每个角色在播放头的实时变换：px/py/pz(网页坐标)/ms/ry/rp(弧度) + ri。
+     拖拽中由 GLR._drag 覆盖，渲染优先用覆盖值，保证拖动即时跟手。 */
+  window.bbsGlSetTransforms=function(arr, cursor){
+    if(cursor!=null) GLR._cursor=cursor;
+    GLR._transforms={};
+    (arr||[]).forEach(function(t){ if(t && t.ri!=null) GLR._transforms[t.ri]=t; });
+  };
   /* Java 推送环境（时间/可选光影包/生物列表/已注册模组插件） */
   window.bbsGlSetEnv=function(env){
     if(env){

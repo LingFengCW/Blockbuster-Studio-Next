@@ -290,6 +290,15 @@ public class EditorBridge implements IHtmlBridge
     /** 页面回传的最后一帧环境（时间/雾/光影包/生物转发偏好），用于重进预览时还原用户设置。 */
     private static JsonObject WEBGL_LAST_ENV = new JsonObject();
 
+    /* 网页预览与世界/角色共用的坐标映射（必须与 pushWebglWorld 的地形映射完全一致，
+     * 否则角色会浮在地形上方或陷进地里）。1 方块水平 = HSCALE，垂直压缩 VSCALE 并整体下移 VBASE。 */
+    private static final float WEBGL_HSCALE = 0.08F;
+    private static final float WEBGL_VSCALE = 0.06F;
+    private static final float WEBGL_SEA = 64F;
+    private static final float WEBGL_VBASE = -1.0F;
+    /** 角色朝向补偿（度）：BBS 角色 yaw 0 与原版实体朝向的偏移，需要时在编辑器里翻这一项即可。 */
+    private static final float WEBGL_YAW_OFFSET_DEG = 0F;
+
     public static void registerWebglPlugin(String id, String jsSource)
     {
         if (id != null && jsSource != null) WEBGL_PLUGINS.put(id, jsSource);
@@ -1795,6 +1804,13 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "setCursor":
                 panel.setCursor(req.has("tick") ? req.get("tick").getAsInt() : panel.getCursor());
+                pushWebglTransforms(panel);
+                break;
+            case "setActorPos":
+                /* 预览区鼠标直接拖拽角色：把世界坐标(方块单位)+朝向(度)写回关键帧。
+                 * 由 HTML gizmo 调用，ri=角色索引，x/y/z 为方块世界坐标，yaw/pitch 为度，
+                 * commit=true 时落盘并刷新编辑器 UI（拖拽过程只改内存、不刷 UI）。 */
+                pushWebglActorPos(panel, req);
                 break;
             case "save":
                 panel.save();
@@ -5568,9 +5584,6 @@ public class EditorBridge implements IHtmlBridge
      * 多角色 + 时间源改为面板 cursor。选中场景/序列不再触发 openWorld，
      * bbs_preview 复制世界/LoadingOverlay/HUD 强移链路仅保留给手动进世界。 */
 
-    /** Per-replay stub entities for the main preview, keyed by replay index.
-     *  Only touched from the PiP render callback (render thread). */
-    private static final java.util.Map<Integer, StubEntity> previewStubs = new java.util.HashMap<>();
 
     /** Main-preview orbit camera (drag/scroll to look around). Pure data -
      *  no game camera controller involved, the PiP callback builds its own
@@ -5680,6 +5693,7 @@ public class EditorBridge implements IHtmlBridge
             }
 
             panel.setCursor(cursor);
+            pushWebglTransforms(panel);
             MCEFUI.injectScript("window.bbsState.cursor=" + cursor + ";if(window.bbsState&&typeof renderTimeline==='function')renderTimeline(window.bbsState);");
         }
     }
@@ -5704,135 +5718,12 @@ public class EditorBridge implements IHtmlBridge
      *  is the active dashboard panel - the film panel is resolved from it. */
     public static void mainPreviewSubmitPip(GuiGraphicsExtractor extractor, UIBaseMenu menu)
     {
-        /* 网页 WebGL 渲染器已接管主预览时让位，避免同一模型双份渲染。 */
-        if (webglPreviewActive)
-        {
-            return;
-        }
-
-        if (!(menu instanceof UIDashboard) || !vpValid || vpW <= 0 || vpH <= 0)
-        {
-            return;
-        }
-
-        UIFilmPanel panel = ((UIDashboard) menu).getPanel(UIFilmPanel.class);
-        Film film = panel == null ? null : panel.getData();
-
-        if (film == null || film.replays.getList().isEmpty())
-        {
-            return;
-        }
-
-        extractor.guiRenderState.addPicturesInPictureState(new UIModelPipRenderState(
-            (poseStack, collector) -> renderPreviewInPip(poseStack, collector, panel),
-            vpX, vpY, vpX + vpW, vpY + vpH, null
-        ));
+        /* 原版 PiP 主预览渲染已删除：网页 WebGL 渲染器（editor_ui.html 内 GLR）是唯一的预览面，
+         * 角色/世界/动画全部由它负责。mainPreviewSubmitPip 不再绘制任何原生 PiP 画面。 */
+        return;
     }
 
-    /** PiP callback: render every enabled replay at the current cursor tick.
-     *  Each stub is positioned by its own keyframes (position channels write
-     *  into the stub via IEntity.setPosition), so the scene is a real multi-
-     *  character composition - not one model pinned to the origin. */
-    private static void renderPreviewInPip(PoseStack stack, SubmitNodeCollector collector, UIFilmPanel panel)
-    {
-        Film film = panel.getData();
 
-        if (film == null)
-        {
-            return;
-        }
-
-        List<Replay> replays = film.replays.getList();
-
-        if (replays.isEmpty())
-        {
-            return;
-        }
-
-        if (previewStubs.size() > replays.size())
-        {
-            previewStubs.clear();
-        }
-
-        int tick = panel.getCursor();
-        previewEnsureOrbit();
-        OrbitCamera orbit = previewOrbit;
-
-        /* Same camera math as aePreviewRenderInPip (proven in-game). */
-        float unitsHeight = vpH / 16F;
-        float dist = Math.max((float) orbit.speed.getValue(), 0.1F);
-        float zoom = unitsHeight / (2F * dist * (float) Math.tan(orbit.fov / 2D));
-        org.joml.Matrix3f m = new org.joml.Matrix3f();
-
-        m.rotateY((float) (Math.PI - orbit.rotation.y));
-        m.rotateX(orbit.rotation.x);
-
-        org.joml.Vector3f back = new org.joml.Vector3f(0, 0, -dist);
-
-        m.transform(back);
-
-        org.joml.Vector3d eye = new org.joml.Vector3d(orbit.position.x + back.x, orbit.position.y + back.y, orbit.position.z + back.z);
-        Camera cam = new Camera();
-
-        cam.position.set(eye.x, eye.y, eye.z);
-        cam.rotation.set(orbit.rotation.x, orbit.rotation.y, orbit.rotation.z);
-        cam.fov = orbit.fov;
-        cam.updateView();
-
-        stack.pushPose();
-        stack.translate(0F, -unitsHeight / 2F, 0F);
-        stack.scale(zoom, -zoom, zoom);
-        PoseStackUtils.multiply(stack, cam.view);
-        stack.translate(-eye.x, -eye.y - 0.5F, -eye.z);
-
-        PipGeometry.setCollector(collector);
-
-        try
-        {
-            for (int i = 0; i < replays.size(); i++)
-            {
-                Replay replay = replays.get(i);
-
-                if (!replay.enabled.get())
-                {
-                    continue;
-                }
-
-                StubEntity stub = previewStubs.computeIfAbsent(i, k -> new StubEntity());
-
-                stub.setForm(replay.form.get());
-                replay.applyClientActions(tick, stub, film);
-                replay.keyframes.apply(tick, stub);
-
-                Form form = stub.getForm();
-
-                if (form == null)
-                {
-                    continue;
-                }
-
-                stack.pushPose();
-                stack.translate((float) stub.getX(), (float) stub.getY(), (float) stub.getZ());
-                FormUtilsClient.render(form, new FormRenderingContext()
-                    .set(FormRenderType.ENTITY, stub, stack, 0xF000F0, 0, 1.0F)
-                    .modelRenderer()
-                    .camera(cam));
-                stack.popPose();
-            }
-
-            /* 动作方块层：放置/破坏方块动作的虚拟方块（无世界，按时间轴模拟）。 */
-            renderPreviewBlocks(stack, collector, film, tick);
-        }
-        finally
-        {
-            PipGeometry.setCollector(null);
-            stack.popPose();
-        }
-    }
-
-    /** Lazily created block model resolver (thread-confined to the PiP
-     *  render callback, like {@code previewStubs}). */
-    private static BlockModelResolver previewBlockResolver = null;
 
     /** A virtual block shown in the local preview: its state plus the break
      *  progress stage currently visible (-1 = intact). */
@@ -5913,64 +5804,6 @@ public class EditorBridge implements IHtmlBridge
         return result;
     }
 
-    /** Submit the virtual block layer into the PiP canvas. Uses the vanilla
-     *  26.1+ block model pipeline (BlockModelResolver -> BlockModelRenderState),
-     *  so blocks render exactly like block displays - no world required.
-     *  Breaking blocks go through submitBreakingBlockModel (crack overlay). */
-    private static void renderPreviewBlocks(PoseStack stack, SubmitNodeCollector collector, Film film, int tick)
-    {
-        Map<Long, PreviewBlock> blocks = previewCollectBlocks(film, tick);
-
-        if (blocks.isEmpty())
-        {
-            return;
-        }
-
-        if (previewBlockResolver == null)
-        {
-            previewBlockResolver = new BlockModelResolver(Minecraft.getInstance().getModelManager());
-        }
-
-        for (Map.Entry<Long, PreviewBlock> e : blocks.entrySet())
-        {
-            PreviewBlock block = e.getValue();
-            int x = BlockPos.getX(e.getKey());
-            int y = BlockPos.getY(e.getKey());
-            int z = BlockPos.getZ(e.getKey());
-
-            stack.pushPose();
-            stack.translate(x, y, z);
-
-            try
-            {
-                BlockModelRenderState renderState = new BlockModelRenderState();
-
-                previewBlockResolver.update(renderState, block.state(), BlockDisplayContext.create());
-
-                if (block.breaking() < 0)
-                {
-                    renderState.submit(stack, collector, 0xF000F0, 0, 0);
-                }
-                else
-                {
-                    List<BlockStateModelPart> parts = renderState.setupModel(new org.joml.Matrix4f(), false);
-
-                    if (!parts.isEmpty())
-                    {
-                        collector.submitBreakingBlockModel(stack, parts, block.breaking());
-                    }
-                }
-            }
-            catch (Throwable t)
-            {
-                BBSMod.LOGGER.error("[EditorBridge] preview block render failed", t);
-            }
-            finally
-            {
-                stack.popPose();
-            }
-        }
-    }
 
     /** True when the pointer is inside the big viewport and the editor page
      *  can accept camera drags (no world required - this is the local
@@ -5992,6 +5825,7 @@ public class EditorBridge implements IHtmlBridge
     {
         Film film = panel.getData();
         JsonArray models = new JsonArray();
+        int cursor = panel.getCursor();
 
         if (film != null)
         {
@@ -6039,6 +5873,14 @@ public class EditorBridge implements IHtmlBridge
                         }
 
                         m.add("quads", quads);
+                        JsonObject tf = webglTransform(r, cursor, ri);
+                        m.addProperty("px", tf.get("px").getAsFloat());
+                        m.addProperty("py", tf.get("py").getAsFloat());
+                        m.addProperty("pz", tf.get("pz").getAsFloat());
+                        m.addProperty("ms", tf.get("ms").getAsFloat());
+                        m.addProperty("ry", tf.get("ry").getAsFloat());
+                        m.addProperty("rp", tf.get("rp").getAsFloat());
+                        m.addProperty("hasPos", !r.keyframes.x.isEmpty());
                         models.add(m);
                     }
                 }
@@ -6051,6 +5893,119 @@ public class EditorBridge implements IHtmlBridge
 
         root.add("models", models);
         MCEFUI.injectScript("window.bbsGlSetModels && window.bbsGlSetModels(" + root + ");");
+        pushWebglTransforms(panel);
+    }
+
+    /** 计算单个角色(Replay)在指定 tick 的世界变换，写成网页可直接消费的字段。
+     *  px/py/pz 为网页坐标（与世界地形同一套映射），ms 为模型缩放，ry/rp 为弧度制朝向。
+     *  无位置关键帧的角色回落为原点排布的静态占位（保留旧行为，便于没动画的模型也可见）。 */
+    private static JsonObject webglTransform(Replay r, int cursor, int ri)
+    {
+        JsonObject t = new JsonObject();
+
+        if (!r.keyframes.x.isEmpty())
+        {
+            double x = r.keyframes.x.interpolate(cursor);
+            double y = r.keyframes.y.interpolate(cursor);
+            double z = r.keyframes.z.interpolate(cursor);
+            double yaw = r.keyframes.yaw.interpolate(cursor);
+            double pitch = r.keyframes.pitch.interpolate(cursor);
+
+            t.addProperty("px", (float) (x * WEBGL_HSCALE));
+            t.addProperty("py", (float) ((y - WEBGL_SEA) * WEBGL_VSCALE + WEBGL_VBASE));
+            t.addProperty("pz", (float) (z * WEBGL_HSCALE));
+            t.addProperty("ms", WEBGL_HSCALE);
+            t.addProperty("ry", (float) Math.toRadians(yaw + WEBGL_YAW_OFFSET_DEG));
+            t.addProperty("rp", (float) Math.toRadians(pitch));
+        }
+        else
+        {
+            t.addProperty("px", ri * 2.2F);
+            t.addProperty("py", 0F);
+            t.addProperty("pz", 0F);
+            t.addProperty("ms", 1F);
+            t.addProperty("ry", 0F);
+            t.addProperty("rp", 0F);
+        }
+
+        return t;
+    }
+
+    /** 仅推送每个角色在**当前游标**下的变换（不含 mesh/纹理，开销极小）。
+     *  由播放循环(20Hz)与拖拽/跳转游标时调用，使网页预览随动画实时移动角色。 */
+    private static void pushWebglTransforms(UIFilmPanel panel)
+    {
+        Film film = panel.getData();
+
+        if (film == null)
+        {
+            return;
+        }
+
+        int cursor = panel.getCursor();
+        JsonArray arr = new JsonArray();
+        int ri = 0;
+
+        for (Replay r : film.replays.getList())
+        {
+            if (r.form.get() instanceof ModelForm)
+            {
+                JsonObject t = webglTransform(r, cursor, ri);
+                t.addProperty("ri", ri);
+                arr.add(t);
+            }
+
+            ri++;
+        }
+
+        MCEFUI.injectScript("window.bbsGlSetTransforms && window.bbsGlSetTransforms(" + arr + "," + cursor + ");");
+    }
+
+    /** 预览区 gizmo 写回：把角色的世界坐标(方块单位)与朝向(度)以关键帧形式插在播放头。
+     *  x/y/z/yaw/pitch 任一字段存在才写该通道；commit=true 时落盘并刷新编辑器，
+     *  否则只插关键帧并推变换（用于拖拽中实时预览，避免每帧刷新 UI 污染撤销栈）。 */
+    private static void pushWebglActorPos(UIFilmPanel panel, JsonObject req)
+    {
+        if (!req.has("ri"))
+        {
+            return;
+        }
+
+        int ri = req.get("ri").getAsInt();
+        Film film = panel.getData();
+
+        if (film == null || ri < 0 || ri >= film.replays.getList().size())
+        {
+            return;
+        }
+
+        Replay replay = film.replays.getList().get(ri);
+
+        if (!(replay.form.get() instanceof ModelForm))
+        {
+            return;
+        }
+
+        int tick = panel.getCursor();
+        boolean commit = req.has("commit") && req.get("commit").getAsBoolean();
+
+        BaseValue.edit(film, f ->
+        {
+            Replay r = f.replays.getList().get(ri);
+
+            if (req.has("x")) r.keyframes.x.insert(tick, req.get("x").getAsDouble());
+            if (req.has("y")) r.keyframes.y.insert(tick, req.get("y").getAsDouble());
+            if (req.has("z")) r.keyframes.z.insert(tick, req.get("z").getAsDouble());
+            if (req.has("yaw")) r.keyframes.yaw.insert(tick, req.get("yaw").getAsDouble());
+            if (req.has("pitch")) r.keyframes.pitch.insert(tick, req.get("pitch").getAsDouble());
+        });
+
+        pushWebglTransforms(panel);
+
+        if (commit)
+        {
+            refreshHtml();
+        }
     }
 
     /** 把环境推给页面：时间(来自播放头 tick)、雾色、可选光影包、可用生物列表，
