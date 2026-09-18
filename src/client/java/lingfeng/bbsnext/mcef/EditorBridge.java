@@ -538,6 +538,14 @@ public class EditorBridge implements IHtmlBridge
     @Override
     public String handle(String request)
     {
+        /* 交互诊断：把每个真正到达 Java 的动作记一条日志（跳过每帧级别的
+         * viewportMetrics）。这样"点了没反应"能一眼区分是断在 页面→Java
+         * 通道，还是断在 Java 的执行里；每次用户操作只产生一行，不刷屏。 */
+        if (request != null && request.indexOf("viewportMetrics") < 0)
+        {
+            BBSMod.LOGGER.info("[EditorBridge] action: {}", request.length() > 300 ? request.substring(0, 300) : request);
+        }
+
         return handle(request, this);
     }
 
@@ -1964,9 +1972,6 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "lightKeyDelete":
                 lightKeyDelete(panel, req);
-                break;
-            case "addPropTrack":
-                addPropTrack(panel);
                 break;
             case "webglRequestCreature":
                 pushWebglCreature(panel, req.has("index") ? req.get("index").getAsInt() : -1);
@@ -5926,30 +5931,6 @@ public class EditorBridge implements IHtmlBridge
         {
             BBSMod.LOGGER.error("[EditorBridge] pushSceneLight failed (ignored)", t);
         }
-    }
-
-    /** 新增一条"场景属性"轨（网页时间轴工具栏 ＋ 调用）。 */
-    private static void addPropTrack(UIFilmPanel panel)
-    {
-        SceneManager scenes = SceneManager.get();
-        Scene scene = scenes == null ? null : scenes.getCurrent();
-
-        if (scene == null)
-        {
-            return;
-        }
-
-        scene.ensurePropTracks();
-
-        Scene.PropTrack t = new Scene.PropTrack();
-        t.name = "场景属性";
-        /* 新轨以当前默认光照起手，避免空白轨无从下手。 */
-        t.keys = new java.util.ArrayList<>();
-
-        scene.propTracks.add(t);
-
-        scenes.saveIndex();
-        pushSceneLight(scene);
     }
 
     /**

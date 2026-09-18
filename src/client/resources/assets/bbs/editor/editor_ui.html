@@ -179,6 +179,9 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
 .has-sub::after{content:"\25B8";margin-left:auto;color:var(--c-text-3);font-size:11px;transition:color .1s ease,transform .1s ease;}
 .has-sub:hover::after{color:var(--c-accent-d);transform:translateX(1px);}
 .has-sub:hover .ctx-sub{display:block;animation:ctxIn .13s cubic-bezier(.2,.8,.3,1);transform-origin:left center;}
+.has-sub.open .ctx-sub{display:block;}
+.has-sub.open::after{color:var(--c-accent-d);transform:translateX(1px);}
+.ctx-sub.sub-left{left:auto;right:100%;}
 .ctx-disabled{opacity:.4;cursor:not-allowed;pointer-events:none;}
 .ctx-disabled:hover{background:transparent;color:var(--c-text);}
 .top-actions{position:absolute;top:8px;right:12px;display:flex;gap:4px;z-index:20;}
@@ -729,7 +732,6 @@ body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-col
           <button id="tlZoomOut" title="缩小时间轴" data-i18n-title="tl.zoomOutTitle"><img class="ico" src="svg/gip-zoom-out.svg"></button>
       <button id="tlSnap" class="active" title="吸附开关 (S)" data-i18n-title="tl.snapTitle"><img class="ico" src="svg/gip-snap.svg"></button>
           <button id="tlAddMarker" title="在播放头添加标记 (M)"><img class="ico" src="svg/gip-marker.svg"></button>
-          <button id="tlAddPropTrack" title="新增一条「场景属性」轨"><img class="ico" src="svg/plus.svg"> 属性轨</button>
           <button id="tlZoomFit" title="适应窗口（重置缩放）"><img class="ico" src="svg/gip-fit.svg"></button>
           <button id="btnMaxTl" title="最大化时间轴"><img class="ico" src="svg/gip-maximize.svg"></button>
           <input class="tl-zoom-slider" id="tlZoomSlider" type="range" min="0.25" max="8" step="0.25" value="1" title="缩放时间轴">
@@ -4254,7 +4256,24 @@ document.addEventListener('contextmenu', hideMenus, true);
     it.onclick = function(e){
       e.stopPropagation();
       if(it.classList.contains('ctx-disabled')) return;
-      var a = it.getAttribute('data-a'); if(!a) return;
+      var a = it.getAttribute('data-a');
+      if(!a){
+        /* 无动作的父项（「新建项」「角色类型」…）：点击即展开/收起子菜单。
+           CEF 的 OSR 下 CSS :hover 不可靠，只靠 hover 会让人觉得“点新建没反应”。 */
+        var sub = it.querySelector('.ctx-sub');
+        if(sub){
+          var wasOpen = sub.style.display === 'block';
+          var peers = it.parentNode ? it.parentNode.querySelectorAll('.ctx-sub') : [];
+          for(var pi = 0; pi < peers.length; pi++) peers[pi].style.display = 'none';
+          sub.style.display = wasOpen ? 'none' : 'block';
+          it.classList.toggle('open', !wasOpen);
+          if(!wasOpen){
+            var rc = it.getBoundingClientRect();
+            sub.classList.toggle('sub-left', (rc.right + sub.offsetWidth) > (window.innerWidth - 8));
+          }
+        }
+        return;
+      }
       if(isCreateAction(a)){ openCreateModal(a); return; }
       if(a === 'closeEditor'){ tryCloseEditor(); return; }
       var p = {};
@@ -4661,7 +4680,6 @@ function execCmd(c){ pushRecent(c.label); closeCmdPalette(); c.run(); }
 var __mhcmd = document.getElementById('mHelpCmd');
 if(__mhcmd) __mhcmd.onclick = function(){ hideMenus(); openCmdPalette(); };
 document.getElementById('tlAddMarker').onclick = function(){ addMarker(); };
-var _tlApt = document.getElementById('tlAddPropTrack'); if(_tlApt) _tlApt.onclick = function(){ send('addPropTrack'); };
 document.getElementById('tlZoomFit').onclick = function(){ pxPerTickScale = 1; renderTimeline(window.bbsState); updateZoomLabel(); };
 var __wseg = document.getElementById('wsSeg');
 if(__wseg){ __wseg.querySelectorAll('button').forEach(function(b){ b.onclick = function(){ applyWorkspace(b.getAttribute('data-ws')); }; }); }

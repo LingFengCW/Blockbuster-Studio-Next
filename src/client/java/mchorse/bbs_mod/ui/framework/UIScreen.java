@@ -169,6 +169,23 @@ public class UIScreen extends Screen implements IFileDropListener
         }
     }
 
+    /* MC only fires mouseMoved while no button is held - once a button goes
+     * down it switches to mouseDragged (see MouseHandler: "screen.mouseDragged
+     * (new MouseButtonEvent(xm, ym, activeButton), dx, dy)"). Every other input
+     * event was forwarded to MCEF below/above, but not this one, so CEF never
+     * saw drag motion: HTML sliders, timeline clips, keyframes, splitters and
+     * the preview orbit camera all died the instant you held the button. */
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY)
+    {
+        if (lingfeng.bbsnext.mcef.MCEFUI.onMouseDragged(this.menu, event))
+        {
+            return true;
+        }
+
+        return super.mouseDragged(event, dragX, dragY);
+    }
+
     @Override
     public boolean keyPressed(KeyEvent event)
     {

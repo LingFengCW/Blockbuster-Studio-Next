@@ -614,6 +614,38 @@ public class MCEFUI
         return false;
     }
 
+    /** Pointer motion while a button is held. MC dispatches this through
+     *  {@link Screen#mouseDragged}; {@code mouseMoved} only fires with no button
+     *  down. {@link mchorse.bbs_mod.ui.framework.UIScreen} forwarded every other
+     *  input event to CEF but this one, so drag motion never reached the page and
+     *  every HTML drag (sliders, timeline clips, keyframes, splitters) as well as
+     *  the preview orbit camera was dead as soon as the button went down.
+     *  CEF keeps its own pressed-button state from onMouseClicked, so feeding it
+     *  move events is enough to make it treat the gesture as a drag. */
+    public static boolean onMouseDragged(UIBaseMenu menu, MouseButtonEvent event)
+    {
+        if (activeOverlay != null && activeOverlay.isVisible())
+        {
+            /* 预览播放时，轨道相机拖拽进行中 → 旋转相机，吞掉事件 */
+            if (EditorBridge.aePreviewCameraDrag(toBrowserX(event.x()), toBrowserY(event.y())))
+            {
+                return true;
+            }
+
+            if (browser != null)
+            {
+                lastMouseX = event.x();
+                lastMouseY = event.y();
+
+                browser.onMouseMoved(toBrowserX(event.x()), toBrowserY(event.y()));
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
     public static boolean onKeyPressed(UIBaseMenu menu, KeyEvent event)
     {
         if (activeOverlay != null && activeOverlay.isVisible())
