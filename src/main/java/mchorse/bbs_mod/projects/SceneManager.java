@@ -202,6 +202,19 @@ public class SceneManager
 
                 if (scene.lightKeys == null) scene.lightKeys = new ArrayList<>();
 
+                String tracksJson = entry.getString("propTracks");
+
+                if (tracksJson != null && !tracksJson.isEmpty())
+                {
+                    try { scene.propTracks = GSON.fromJson(tracksJson, new TypeToken<List<Scene.PropTrack>>() {}.getType()); }
+                    catch (Exception ignored) {}
+                }
+
+                if (scene.propTracks == null) scene.propTracks = new ArrayList<>();
+
+                /* 旧存档无 track 列表时用 lightKeys 迁移出第 0 条轨。 */
+                scene.ensurePropTracks();
+
                 this.scenes.add(scene);
             }
 
@@ -239,9 +252,11 @@ public class SceneManager
                 entry.putLong("createdAt", scene.createdAt);
                 entry.putString("background", scene.background);
 
-                /* 光照（场景绑定）：默认光照 + 光照关键帧，均为 JSON 字符串。 */
+                /* 场景属性（场景绑定）：默认光照 + 属性轨列表（可多条），均为 JSON 字符串。 */
+                scene.ensurePropTracks();
                 entry.putString("light", GSON.toJson(scene.light == null ? new Scene.LightSettings() : scene.light));
                 entry.putString("lightKeys", GSON.toJson(scene.lightKeys == null ? new ArrayList<Scene.LightKeyframe>() : scene.lightKeys));
+                entry.putString("propTracks", GSON.toJson(scene.propTracks == null ? new ArrayList<Scene.PropTrack>() : scene.propTracks));
 
                 list.put(scene.id, entry);
             }

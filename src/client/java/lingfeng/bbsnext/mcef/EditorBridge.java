@@ -1965,6 +1965,9 @@ public class EditorBridge implements IHtmlBridge
             case "lightKeyDelete":
                 lightKeyDelete(panel, req);
                 break;
+            case "addPropTrack":
+                addPropTrack(panel);
+                break;
             case "webglRequestCreature":
                 pushWebglCreature(panel, req.has("index") ? req.get("index").getAsInt() : -1);
                 break;
@@ -4196,8 +4199,8 @@ public class EditorBridge implements IHtmlBridge
 
             panel.assetBin.refresh();
             panel.openScene(scene);
-            pushSceneLight(scene);
             refreshHtml();
+            pushSceneLight(scene);
         });
     }
 
@@ -5848,57 +5851,67 @@ public class EditorBridge implements IHtmlBridge
         pushSceneLight(SceneManager.get() == null ? null : SceneManager.get().getCurrent());
     }
 
+    /** 光照快照 -> JSON（网页端字段名与 GLR.env 一致）。 */
+    private static JsonObject lightJson(Scene.LightSettings l)
+    {
+        JsonObject o = new JsonObject();
+        o.addProperty("time", l.time);
+        o.addProperty("sun", l.sun);
+        o.addProperty("amb", l.amb);
+        o.addProperty("fog", l.fog);
+        o.addProperty("fogOn", l.fogOn);
+        o.addProperty("shadow", l.shadow);
+        o.addProperty("vign", l.vign);
+        o.addProperty("tone", l.tone);
+        o.addProperty("bloom", l.bloom);
+        o.addProperty("pack", l.pack);
+
+        return o;
+    }
+
     /**
-     * 场景绑定光照：把场景默认光照 + 光照关键帧 + 光影包列表推给网页面板。
-     * 面板据此初始化 #lightPop 控件，并在播放头处插值驱动 WebGL 预览。
+     * 场景属性：把默认光照 + 属性轨列表（可多条，每条带关键帧与缓动）推给网页。
+     * 网页据此在时间轴最上面渲染"场景属性"轨，并按播放头缓动插值驱动 WebGL 预览。
      */
     private static void pushSceneLight(Scene scene)
     {
+        /* 绝不抛出：推场景属性失败不能连累新建/打开场景的 UI 刷新。 */
+        try
+        {
         Scene.LightSettings l = (scene == null || scene.light == null) ? new Scene.LightSettings() : scene.light;
 
         JsonObject o = new JsonObject();
         o.addProperty("sceneName", scene == null ? "" : scene.name);
+        o.add("light", lightJson(l));
 
-        JsonObject light = new JsonObject();
-        light.addProperty("time", l.time);
-        light.addProperty("sun", l.sun);
-        light.addProperty("amb", l.amb);
-        light.addProperty("fog", l.fog);
-        light.addProperty("fogOn", l.fogOn);
-        light.addProperty("shadow", l.shadow);
-        light.addProperty("vign", l.vign);
-        light.addProperty("tone", l.tone);
-        light.addProperty("bloom", l.bloom);
-        light.addProperty("pack", l.pack);
-        o.add("light", light);
+        JsonArray tracks = new JsonArray();
 
-        JsonArray keys = new JsonArray();
-
-        if (scene != null && scene.lightKeys != null)
+        if (scene != null)
         {
-            for (Scene.LightKeyframe k : scene.lightKeys)
-            {
-                Scene.LightSettings kl = k.light == null ? new Scene.LightSettings() : k.light;
-                JsonObject ko = new JsonObject();
-                ko.addProperty("tick", k.tick);
+            scene.ensurePropTracks();
 
-                JsonObject lo = new JsonObject();
-                lo.addProperty("time", kl.time);
-                lo.addProperty("sun", kl.sun);
-                lo.addProperty("amb", kl.amb);
-                lo.addProperty("fog", kl.fog);
-                lo.addProperty("fogOn", kl.fogOn);
-                lo.addProperty("shadow", kl.shadow);
-                lo.addProperty("vign", kl.vign);
-                lo.addProperty("tone", kl.tone);
-                lo.addProperty("bloom", kl.bloom);
-                lo.addProperty("pack", kl.pack);
-                ko.add("light", lo);
-                keys.add(ko);
+            for (Scene.PropTrack t : scene.propTracks)
+            {
+                JsonObject to = new JsonObject();
+                to.addProperty("name", t.name == null ? "场景属性" : t.name);
+
+                JsonArray ks = new JsonArray();
+
+                for (Scene.LightKeyframe k : t.keys)
+                {
+                    JsonObject ko = new JsonObject();
+                    ko.addProperty("tick", k.tick);
+                    ko.addProperty("easing", k.easing == null ? "linear" : k.easing);
+                    ko.add("light", lightJson(k.light == null ? new Scene.LightSettings() : k.light));
+                    ks.add(ko);
+                }
+
+                to.add("keys", ks);
+                tracks.add(to);
             }
         }
 
-        o.add("keys", keys);
+        o.add("tracks", tracks);
 
         JsonArray packs = new JsonArray();
         packs.add(webglPack("vanilla", "原版 Vanilla"));
@@ -5908,11 +5921,40 @@ public class EditorBridge implements IHtmlBridge
         o.addProperty("activePack", l.pack);
 
         MCEFUI.injectScript("window.bbsGlSetSceneLight && window.bbsGlSetSceneLight(" + o + ");");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] pushSceneLight failed (ignored)", t);
+        }
+    }
+
+    /** 新增一条"场景属性"轨（网页时间轴工具栏 ＋ 调用）。 */
+    private static void addPropTrack(UIFilmPanel panel)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
+
+        if (scene == null)
+        {
+            return;
+        }
+
+        scene.ensurePropTracks();
+
+        Scene.PropTrack t = new Scene.PropTrack();
+        t.name = "场景属性";
+        /* 新轨以当前默认光照起手，避免空白轨无从下手。 */
+        t.keys = new java.util.ArrayList<>();
+
+        scene.propTracks.add(t);
+
+        scenes.saveIndex();
+        pushSceneLight(scene);
     }
 
     /**
-     * 编辑器光照面板回调：把改动写入当前场景（默认光照 + 可关键帧的光照关键帧）并落盘。
-     * key=true 时在播放头 tick 处记录/覆盖一帧光照关键帧。
+     * 场景属性轨回调：把改动写入指定轨（默认第 0 条"场景属性"轨）的关键帧并落盘。
+     * key=true 时在 tick 处记录/覆盖该轨一帧；easing 可一并写入。第 0 条轨同时充当场景默认光照。
      */
     private static void setSceneLight(UIFilmPanel panel, JsonObject req)
     {
@@ -5924,7 +5966,17 @@ public class EditorBridge implements IHtmlBridge
             return;
         }
 
-        Scene.LightSettings ls = scene.light == null ? new Scene.LightSettings() : scene.light;
+        scene.ensurePropTracks();
+
+        int track = req.has("track") ? req.get("track").getAsInt() : 0;
+        Scene.PropTrack t = scene.propTrack(track);
+
+        if (t == null)
+        {
+            return;
+        }
+
+        Scene.LightSettings ls = new Scene.LightSettings();
 
         if (req.has("time")) ls.time = req.get("time").getAsFloat();
         if (req.has("sun")) ls.sun = req.get("sun").getAsFloat();
@@ -5937,18 +5989,22 @@ public class EditorBridge implements IHtmlBridge
         if (req.has("bloom")) ls.bloom = req.get("bloom").getAsBoolean();
         if (req.has("pack")) ls.pack = req.get("pack").getAsString();
 
-        scene.light = ls;
+        String easing = req.has("easing") ? req.get("easing").getAsString() : null;
+
+        /* 第 0 条轨同时作为场景默认光照（无键帧时的起手值）。 */
+        if (track == 0)
+        {
+            scene.light = ls;
+        }
 
         boolean key = req.has("key") && req.get("key").getAsBoolean();
         int tick = req.has("tick") ? req.get("tick").getAsInt() : -1;
 
         if (key && tick >= 0)
         {
-            if (scene.lightKeys == null) scene.lightKeys = new java.util.ArrayList<>();
-
             Scene.LightKeyframe found = null;
 
-            for (Scene.LightKeyframe k : scene.lightKeys)
+            for (Scene.LightKeyframe k : t.keys)
             {
                 if (k.tick == tick)
                 {
@@ -5961,25 +6017,40 @@ public class EditorBridge implements IHtmlBridge
             {
                 found = new Scene.LightKeyframe();
                 found.tick = tick;
-                scene.lightKeys.add(found);
+                t.keys.add(found);
             }
 
-            /* 快照该帧完整光照：lerp(ls, ls, 0) 复制一份，避免共享引用。 */
-            found.light = Scene.LightSettings.lerp(ls, ls, 0F);
+            found.light = ls;
 
-            scene.lightKeys.sort((a, b) -> Integer.compare(a.tick, b.tick));
+            if (easing != null)
+            {
+                found.easing = easing;
+            }
+
+            t.keys.sort((a, b) -> Integer.compare(a.tick, b.tick));
         }
+
+        scene.lightKeys = scene.propTracks.get(0).keys;
 
         scenes.saveIndex();
     }
 
-    /** 拖动光照关键帧：把 tick=from 的关键帧移到 tick=to（目标处已有则覆盖），落盘并回推。 */
+    /** 拖动场景属性关键帧：把指定轨 tick=from 的键帧移到 tick=to（目标已有则覆盖），落盘并回推。 */
     private static void lightKeyMove(UIFilmPanel panel, JsonObject req)
     {
         SceneManager scenes = SceneManager.get();
         Scene scene = scenes == null ? null : scenes.getCurrent();
 
-        if (scene == null || scene.lightKeys == null)
+        if (scene == null)
+        {
+            return;
+        }
+
+        scene.ensurePropTracks();
+
+        Scene.PropTrack t = scene.propTrack(req.has("track") ? req.get("track").getAsInt() : 0);
+
+        if (t == null)
         {
             return;
         }
@@ -5994,7 +6065,7 @@ public class EditorBridge implements IHtmlBridge
 
         Scene.LightKeyframe src = null;
 
-        for (Scene.LightKeyframe k : scene.lightKeys)
+        for (Scene.LightKeyframe k : t.keys)
         {
             if (k.tick == from)
             {
@@ -6010,21 +6081,32 @@ public class EditorBridge implements IHtmlBridge
 
         final int target = to;
 
-        scene.lightKeys.removeIf(k -> k.tick == target);
+        t.keys.removeIf(k -> k.tick == target);
         src.tick = to;
-        scene.lightKeys.sort((a, b) -> Integer.compare(a.tick, b.tick));
+        t.keys.sort((a, b) -> Integer.compare(a.tick, b.tick));
+
+        scene.lightKeys = scene.propTracks.get(0).keys;
 
         scenes.saveIndex();
         pushSceneLight(scene);
     }
 
-    /** 删除 tick 处的光照关键帧，落盘并回推。 */
+    /** 删除指定轨 tick 处的场景属性关键帧，落盘并回推。 */
     private static void lightKeyDelete(UIFilmPanel panel, JsonObject req)
     {
         SceneManager scenes = SceneManager.get();
         Scene scene = scenes == null ? null : scenes.getCurrent();
 
-        if (scene == null || scene.lightKeys == null)
+        if (scene == null)
+        {
+            return;
+        }
+
+        scene.ensurePropTracks();
+
+        Scene.PropTrack t = scene.propTrack(req.has("track") ? req.get("track").getAsInt() : 0);
+
+        if (t == null)
         {
             return;
         }
@@ -6038,10 +6120,12 @@ public class EditorBridge implements IHtmlBridge
 
         final int target = tick;
 
-        if (!scene.lightKeys.removeIf(k -> k.tick == target))
+        if (!t.keys.removeIf(k -> k.tick == target))
         {
             return;
         }
+
+        scene.lightKeys = scene.propTracks.get(0).keys;
 
         scenes.saveIndex();
         pushSceneLight(scene);
@@ -7411,7 +7495,6 @@ public class EditorBridge implements IHtmlBridge
             {
                 panel.save();
                 panel.openScene(scene);
-                pushSceneLight(scene);
 
                 activeSequenceId = null;
 
@@ -7421,6 +7504,7 @@ public class EditorBridge implements IHtmlBridge
                  * user sees "clicked a scene, nothing switched". */
                 refreshHtml();
                 pushWebglModels(panel);
+                pushSceneLight(scene);
 
                 /* 泠沨定稿：主预览 = 本地无世界 PiP 渲染，选中场景**不再进世界**。 */
 
