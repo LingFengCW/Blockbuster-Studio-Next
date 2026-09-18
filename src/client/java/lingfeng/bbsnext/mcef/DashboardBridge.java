@@ -124,7 +124,11 @@ public class DashboardBridge implements IHtmlBridge
             root.add("update", update);
         }
 
-        /* Supporters (ported from the legacy native panel). */
+        /* Supporters: pulled live from the content repo (supporters.json), with
+         * the bundled list as the offline fallback. ensureChecked() only kicks
+         * off a throttled background fetch - this frame renders whatever is
+         * cached right now, and a fresh fetch re-pushes the state when it lands. */
+        lingfeng.bbsnext.update.RemoteSupporters.ensureChecked();
         root.add("supporters", buildSupporters());
 
         /* The real BBS settings tree plus the shipped languages, so the settings
@@ -307,6 +311,27 @@ public class DashboardBridge implements IHtmlBridge
 
     private JsonObject buildSupporters()
     {
+        /* Live roster first (see RemoteSupporters); the bundled data below is
+         * only the fallback so the page is never empty while offline. */
+        String remote = lingfeng.bbsnext.update.RemoteSupporters.getJson();
+
+        if (remote != null)
+        {
+            try
+            {
+                JsonObject r = com.google.gson.JsonParser.parseString(remote).getAsJsonObject();
+
+                if (r != null && r.size() > 0)
+                {
+                    return r;
+                }
+            }
+            catch (Exception ignored)
+            {
+                /* Malformed payload - keep serving the bundled roster. */
+            }
+        }
+
         JsonObject groups = new JsonObject();
 
         Supporters supporters = new Supporters();

@@ -108,6 +108,14 @@ public class UpdateConfig
         return "https://raw.githubusercontent.com/" + REPO + "/" + VERSION_BRANCH + "/" + VERSION_FILE;
     }
 
+    /** Raw URL of the live supporters roster - same repo as the version file,
+     *  so the list can be updated without shipping a new build. See
+     *  {@link RemoteSupporters}. */
+    public static String supportersFileUrl()
+    {
+        return "https://raw.githubusercontent.com/" + REPO + "/" + VERSION_BRANCH + "/" + RemoteSupporters.FILE;
+    }
+
     /** Build the release download URL from a version number, following the
      *  repo convention:
      *  https://github.com/{RELEASE_REPO}/releases/download/v{VERSION}/bbs-next-{VERSION}-{MC_VERSION}.jar
