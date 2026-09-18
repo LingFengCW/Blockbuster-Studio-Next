@@ -40,7 +40,6 @@ public final class EditorStrings
         put("menu.window", "窗口", "Window");
         put("menu.newScene", "新建场景", "New Scene");
         put("menu.newCharacter", "新建角色", "New Character");
-        put("menu.newEntity", "新建实体", "New Entity");
         put("menu.exitEditor", "退出编辑器", "Exit Editor");
         put("menu.exit", "退出编辑器", "Exit Editor");
         put("menu.undo", "撤销", "Undo");
@@ -112,7 +111,6 @@ public final class EditorStrings
         put("ctx.newItem", "新建项", "New Item");
         put("ctx.scene", "场景", "Scene");
         put("ctx.character", "角色", "Character");
-        put("ctx.entity", "实体", "Entity");
         put("ctx.particle", "粒子", "Particle");
         put("ctx.item", "物品", "Item");
         put("ctx.camera", "相机", "Camera");
@@ -288,7 +286,6 @@ public final class EditorStrings
         put("create.particle", "新建粒子", "New Particle");
         put("create.item", "新建物品", "New Item");
         put("create.scene", "新建场景", "New Scene");
-        put("create.entity", "新建实体", "New Entity");
         put("create.character", "新建角色", "New Character");
 
         /* ----- character-form type labels ----- */

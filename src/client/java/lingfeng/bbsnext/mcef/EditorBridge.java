@@ -1841,9 +1841,6 @@ public class EditorBridge implements IHtmlBridge
             case "createSequence":
                 createSequence(panel, req.has("name") ? req.get("name").getAsString() : null);
                 break;
-            case "createEntity":
-                createEntity(panel, req.has("name") ? req.get("name").getAsString() : null);
-                break;
             case "createParticle":
                 createParticle(panel, req.has("name") ? req.get("name").getAsString() : null);
                 break;
@@ -2343,9 +2340,6 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "recordToAction":
                 recordToAction(panel, req.has("index") ? req.get("index").getAsInt() : -1);
-                break;
-            case "newEntity":
-                createEntity(panel, null);
                 break;
             case "newParticle":
                 createParticle(panel, null);
@@ -4450,17 +4444,6 @@ public class EditorBridge implements IHtmlBridge
                     resume.run();
                 });
                 break;
-            case "newEntity":
-                NativeDialog.textInput("新建实体", "实体名称：", "实体", name ->
-                {
-                    if (name != null && !name.isEmpty())
-                    {
-                        Minecraft.getInstance().execute(() -> createEntity(panel, name));
-                    }
-
-                    resume.run();
-                });
-                break;
             case "newParticle":
                 NativeDialog.textInput("新建粒子", "粒子名称：", "粒子", name ->
                 {
@@ -4524,40 +4507,6 @@ public class EditorBridge implements IHtmlBridge
 
             panel.fillData();
             refreshHtml();
-        });
-    }
-
-    /** Create a new entity replay directly (name from the HTML modal). */
-    private static void createEntity(UIFilmPanel panel, String name)
-    {
-        if (name == null || name.isEmpty())
-        {
-            return;
-        }
-
-        Minecraft.getInstance().execute(() ->
-        {
-            Film film = panel.getData();
-
-            if (film == null)
-            {
-                return;
-            }
-
-            panel.getController().createEntities();
-
-            java.util.List<Replay> list = film.replays.getList();
-
-            if (!list.isEmpty())
-            {
-                Replay replay = list.get(list.size() - 1);
-
-                replay.label.set(name);
-                panel.replayEditor.setReplay(replay);
-                panel.showPanel(1);
-                panel.fillData();
-                refreshHtml();
-            }
         });
     }
 

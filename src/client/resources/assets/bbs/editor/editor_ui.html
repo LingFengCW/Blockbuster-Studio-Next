@@ -95,6 +95,8 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
 .viewport-wrap{flex:1 1 auto;display:flex;flex-direction:column;gap:8px;padding:8px;min-height:0;position:relative;}
 .viewport{flex:1;border:1px solid var(--c-border);border-radius:4px;min-height:0;background:transparent;position:relative;}
 .gl-canvas{position:absolute;inset:0;width:100%;height:100%;display:none;touch-action:none;}
+/* 选中/拖动对象的白色包围框（HTML 叠层，跟随 3D 投影） */
+.vp-selbox{position:absolute;left:0;top:0;width:0;height:0;border:2px solid #fff;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.55),0 0 6px rgba(0,0,0,.35);pointer-events:none;display:none;z-index:15;}
 .vp-mask{position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none;z-index:1;}
 .vp-grid{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.6;
   background-image:linear-gradient(var(--c-grid) 1px,transparent 1px),linear-gradient(90deg,var(--c-grid) 1px,transparent 1px),linear-gradient(var(--c-grid-2) 1px,transparent 1px),linear-gradient(90deg,var(--c-grid-2) 1px,transparent 1px);
@@ -615,7 +617,6 @@ body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-col
     <div class="menu-item" data-a="save" data-i18n="menu.save">保存</div>
     <div class="menu-item" data-a="newScene" data-i18n="menu.newScene">新建场景</div>
     <div class="menu-item" data-a="newCharacter" data-i18n="menu.newCharacter">新建角色</div>
-    <div class="menu-item" data-a="newEntity" data-i18n="menu.newEntity">新建实体</div>
     <div class="menu-divider"></div>
     <div class="menu-item" data-a="closeEditor" data-i18n="menu.exitEditor">退出编辑器</div>
   </div></div>
@@ -716,7 +717,7 @@ body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-col
         <canvas id="vpMask" class="vp-mask"></canvas>
         <div id="vpGrid" class="vp-grid"></div>
         <div id="vpPh" class="vp-ph" data-i18n="preview.empty">暂无预览内容</div>
-        <div class="viewport" id="mainViewport"><canvas id="glCanvas" class="gl-canvas"></canvas></div>
+        <div class="viewport" id="mainViewport"><canvas id="glCanvas" class="gl-canvas"></canvas><div id="vpSelBox" class="vp-selbox"></div></div>
         <div id="leashPanel" class="leash-panel"></div>
       </div>
 
@@ -817,7 +818,6 @@ body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-col
     <div class="ctx-sub">
       <div class="ctx-main-item" data-a="newScene" data-i18n="ctx.scene"><img class="ico" src="svg/scene.svg"> 场景</div>
       <div class="ctx-main-item" data-a="newCharacter" data-i18n="ctx.character"><img class="ico" src="svg/character.svg"> 角色</div>
-      <div class="ctx-main-item" data-a="newEntity" data-i18n="ctx.entity"><img class="ico" src="svg/entity.svg"> 实体</div>
       <div class="ctx-main-item" data-a="newParticle" data-i18n="ctx.particle"><img class="ico" src="svg/particle.svg"> 粒子</div>
       <div class="ctx-main-item" data-a="newItem" data-i18n="ctx.item"><img class="ico" src="svg/item.svg"> 物品</div>
       <div class="ctx-main-item" data-a="newCamera" data-i18n="ctx.camera"><img class="ico" src="svg/camera.svg"> 相机</div>
@@ -1059,7 +1059,6 @@ var BBS_DEFAULT_STRINGS = {
   "menu.window": "窗口",
   "menu.newScene": "新建场景",
   "menu.newCharacter": "新建角色",
-  "menu.newEntity": "新建实体",
   "menu.exitEditor": "退出编辑器",
   "menu.exit": "退出编辑器",
   "menu.undo": "撤销",
@@ -1129,7 +1128,6 @@ var BBS_DEFAULT_STRINGS = {
   "ctx.newItem": "新建项",
   "ctx.scene": "场景",
   "ctx.character": "角色",
-  "ctx.entity": "实体",
   "ctx.particle": "粒子",
   "ctx.item": "物品",
   "ctx.camera": "相机",
@@ -1297,7 +1295,6 @@ var BBS_DEFAULT_STRINGS = {
   "create.particle": "新建粒子",
   "create.item": "新建物品",
   "create.scene": "新建场景",
-  "create.entity": "新建实体",
   "create.character": "新建角色",
   "type.mob": "生物",
   "type.model": "模型",
@@ -1400,7 +1397,6 @@ var BBS_DEFAULT_STRINGS_EN = {
   "menu.window": "Window",
   "menu.newScene": "New Scene",
   "menu.newCharacter": "New Character",
-  "menu.newEntity": "New Entity",
   "menu.exitEditor": "Exit Editor",
   "menu.exit": "Exit Editor",
   "menu.undo": "Undo",
@@ -1469,7 +1465,6 @@ var BBS_DEFAULT_STRINGS_EN = {
   "ctx.newItem": "New Item",
   "ctx.scene": "Scene",
   "ctx.character": "Character",
-  "ctx.entity": "Entity",
   "ctx.particle": "Particle",
   "ctx.item": "Item",
   "ctx.camera": "Camera",
@@ -1637,7 +1632,6 @@ var BBS_DEFAULT_STRINGS_EN = {
   "create.particle": "New Particle",
   "create.item": "New Item",
   "create.scene": "New Scene",
-  "create.entity": "New Entity",
   "create.character": "New Character",
   "type.mob": "Mob",
   "type.model": "Model",
@@ -1791,7 +1785,7 @@ function applyStaticI18n(){
 /* ----- HTML 原生弹窗（替代被 MCEF 全屏覆盖挡住的 Swing 命名窗口） ----- */
 function isCreateAction(a){
   return a === 'newScene' || a === 'newCamera' || a === 'newSequence' ||
-         a === 'newEntity' || a === 'newParticle' || a === 'newItem' || a === 'newCharacter';
+         a === 'newParticle' || a === 'newItem' || a === 'newCharacter';
 }
 /* ----- HTML 原生弹窗：替代被 MCEF 全屏遮挡的 Swing 命名窗口 -----
    新建动作统一走这里。弹窗本身就在编辑器页面内，全屏/窗口化都能正常弹出，
@@ -1800,7 +1794,6 @@ var CREATE_META = {
   newScene:    { title:'create.scene', action:'createScene',    fields:['name','world'] },
   newCamera:   { title:'create.camera', action:'createCamera',   fields:['name'] },
   newSequence: { title:'create.sequence', action:'createSequence', fields:['name'] },
-  newEntity:   { title:'create.entity', action:'createEntity',   fields:['name'] },
   newParticle: { title:'create.particle', action:'createParticle', fields:['name'] },
   newItem:     { title:'create.item', action:'createItem',     fields:['id'] },
   newCharacter:{ title:'create.character', action:'createCharacter',fields:['name','type','charType','model'] }
@@ -4618,7 +4611,6 @@ var BBS_COMMANDS = [
   { label:'逐帧前进', ico:'▶', kw:'right 前进', sub:'→', run:function(){ var s=window.bbsState||{}; send('setCursor',{tick:(s.cursor||0)+1}); } },
   { label:'新建场景', ico:'＋', kw:'scene 场景', run:function(){ send('newScene'); } },
   { label:'新建角色', ico:'＋', kw:'character 角色', run:function(){ send('newCharacter'); } },
-  { label:'新建实体', ico:'＋', kw:'entity 实体', run:function(){ send('newEntity'); } },
   { label:'新建相机', ico:'＋', kw:'camera 相机', run:function(){ send('newCamera'); } },
   { label:'保存作品', ico:'💾', kw:'save 保存', sub:'Ctrl+S', run:function(){ send('save'); } },
   { label:'撤销', ico:'↶', kw:'undo 撤销', run:function(){ send('undo'); } },
@@ -5466,13 +5458,34 @@ GLR._glslDirty = true;
     var t=((through[0]-c.eye[0])*c.right[0]+(through[1]-c.eye[1])*c.right[1]+(through[2]-c.eye[2])*c.right[2])/denom; if(t<=0) return null;
     return [ c.eye[0]+dir[0]*t, c.eye[1]+dir[1]*t, c.eye[2]+dir[2]*t ];
   }
+  var sunDrag = null;   /* Alt+拖太阳 的起始状态 */
+
   cv.addEventListener('pointerdown', function(e){
+    /* Alt+拖（或右键拖）= 直接拖太阳：水平改时间（太阳沿天空轨道走），垂直改太阳强度。
+       拖动期间锁住光照编辑（GLR._lightEditing），否则 applyScenePropsLight 每帧插值会覆盖拖动值。 */
+    if(e.altKey || e.button === 2){
+      sunDrag = { t:(GLR.env.time||0), s:(GLR.env.sun==null?1:GLR.env.sun), x:e.clientX, y:e.clientY, moved:false };
+      mode = 'sun';
+      GLR._lightEditing = Date.now() + 3600000;
+      try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+      e.preventDefault();
+      return;
+    }
     var xy=canvasXY(e), ri=pickActor(xy[0],xy[1]);
     if(ri>=0){ GLR.selected=ri; GLR._pick=ri; mode='actor'; try{cv.setPointerCapture(e.pointerId);}catch(_){} }
     else { GLR.selected=-1; mode='orbit'; dragging=true; lx=e.clientX; ly=e.clientY; try{cv.setPointerCapture(e.pointerId);}catch(_){} }
   });
   cv.addEventListener('pointermove', function(e){
     var xy=canvasXY(e);
+    if(mode === 'sun' && sunDrag){
+      var _w=Math.max(1,cv.clientWidth), _h=Math.max(1,cv.clientHeight);
+      var _dx=(e.clientX-sunDrag.x)/_w, _dy=(e.clientY-sunDrag.y)/_h;
+      GLR.env.time = Math.min(1, Math.max(0, sunDrag.t + _dx*1.2));
+      GLR.env.sun  = Math.min(2, Math.max(0, sunDrag.s - _dy*2.0));
+      if(_dx || _dy) sunDrag.moved = true;
+      syncPropsControls();
+      return;
+    }
     if(mode==='actor' && GLR._pick>=0){
       var tf=GLR._transforms[GLR._pick]||GLR.models[GLR._pick];
       if(tf && tf.px!==undefined){
@@ -5490,6 +5503,12 @@ GLR._glslDirty = true;
   });
   cv.addEventListener('pointerup', function(e){
     if(mode==='actor' && GLR._drag){ var d=GLR._drag; send('setActorPos', { ri:d.ri, x:d.x, y:d.y, z:d.z, commit:true }); GLR._drag=null; }
+    if(mode === 'sun' && sunDrag){
+      GLR._lightEditing = 0;
+      /* 选中了属性关键帧 → 写进那一帧；否则写场景默认光照。key=true 表示"落一帧"。 */
+      send('setSceneLight', { time:GLR.env.time, sun:GLR.env.sun, key:!!window._selPropKey, tick:(window.bbsState||{}).cursor||0 });
+      sunDrag = null;
+    }
     mode=null; dragging=false; GLR._pick=-1;
   });
   cv.addEventListener('wheel', function(e){ GLR.dist=Math.max(1.2,Math.min(60,GLR.dist*(e.deltaY>0?1.12:0.9))); e.preventDefault(); }, {passive:false});
@@ -5704,7 +5723,27 @@ GLR._glslDirty = true;
     BBS.plugins.forEach(function(p){ if(p.postDraw) p.postDraw(GLR); });
   }
 
-  function loop(){ resize(); if(GLR._glslDirty) rebuildPrograms(); applyLightAtCursor(); if(GLR.models.length||GLR.blocks.length||GLR.world.length||BBS._extra.length) draw(); requestAnimationFrame(loop); }
+  /* 选中/拖动角色时画白色包围框：把 3D 的脚点与头顶投影到屏幕，得到框的位置与大小。 */
+  function updateSelBox(){
+    var box = document.getElementById('vpSelBox');
+    if(!box) return;
+    var i = (mode==='actor' && GLR._pick>=0) ? GLR._pick : GLR.selected;
+    var tf = (i>=0) ? ((GLR._drag && GLR._drag.ri===i) ? GLR._drag : (GLR._transforms[i] || GLR.models[i])) : null;
+    if(!tf || tf.px===undefined || !GLR._cam){ box.style.display='none'; return; }
+    var ms = (tf.ms==null?1:tf.ms);
+    var base = projectToScreen([tf.px, tf.py, tf.pz]);
+    var top  = projectToScreen([tf.px, tf.py + 1.8*ms, tf.pz]);
+    if(!base || !top){ box.style.display='none'; return; }
+    var hgt = Math.abs(base[1]-top[1]); if(hgt < 6) hgt = 6;
+    var wid = hgt*0.55;
+    var ox = cv.offsetLeft||0, oy = cv.offsetTop||0;
+    box.style.display='block';
+    box.style.left = (ox + base[0] - wid/2) + 'px';
+    box.style.top  = (oy + top[1]) + 'px';
+    box.style.width  = wid + 'px';
+    box.style.height = hgt + 'px';
+  }
+  function loop(){ resize(); if(GLR._glslDirty) rebuildPrograms(); applyLightAtCursor(); updateSelBox(); if(GLR.models.length||GLR.blocks.length||GLR.world.length||BBS._extra.length) draw(); requestAnimationFrame(loop); }
   requestAnimationFrame(loop);
 
   /* Java 推送场景（角色/生物模型 + 方块 + 世界地形） */
