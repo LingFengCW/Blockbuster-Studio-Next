@@ -447,20 +447,19 @@ body.tb-mode .vp-toolbar button{ background:rgba(40,44,54,.9); }
 body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-color:var(--c-accent); }
 .status-bar .sb-sep{width:1px;height:14px;background:var(--c-border-2);}
 
-/* 时间轴内嵌光照条 + 光照关键帧轨（场景绑定，随播放头打关键帧） */
-.light-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:5px 8px;border-bottom:1px solid var(--c-border);background:var(--c-bg-sub);font-size:11px;color:var(--c-text-2);}
-.light-bar .lb-tag{display:flex;align-items:center;gap:4px;color:var(--c-accent);font-weight:600;}
-.light-bar .lb-ctl{display:flex;align-items:center;gap:5px;}
-.light-bar .lb-ctl label{color:var(--c-text-3);white-space:nowrap;}
-.light-bar input[type=range]{width:88px;accent-color:var(--c-accent);}
-.light-bar select{background:var(--c-bg-2);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:1px 3px;}
-.light-bar .lp-val{color:var(--c-accent-d);font-variant-numeric:tabular-nums;min-width:34px;}
-.light-bar .lp-chk{display:flex;align-items:center;gap:3px;color:var(--c-text-3);}
-.light-bar .lp-key{display:flex;align-items:center;gap:4px;color:var(--c-accent);}
-.light-bar .lp-scene{color:var(--c-text-3);margin-left:4px;font-weight:400;}
-.light-bar .lp-reset{background:var(--c-bg-2);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:2px 8px;cursor:pointer;font-size:11px;}
-.light-bar .lp-reset:hover{border-color:var(--c-accent);}
-/* 光照关键帧标记与轨道 */
+/* 时间轴内嵌光照：控件轨 + 关键帧轨（场景绑定，随播放头打关键帧） */
+.track-row.kind-light-ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;height:auto;min-height:30px;padding:4px 10px;background:var(--c-bg-sub);border:1px solid transparent;}
+.track-row.kind-light-ctl .track-label{width:110px;}
+.track-row.kind-light-ctl .lb-ctl{display:flex;align-items:center;gap:5px;}
+.track-row.kind-light-ctl .lb-ctl label{color:var(--c-text-3);white-space:nowrap;}
+.track-row.kind-light-ctl input[type=range]{width:84px;accent-color:var(--c-accent);}
+.track-row.kind-light-ctl select{background:var(--c-bg-2);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:1px 3px;}
+.track-row.kind-light-ctl .lp-val{color:var(--c-accent-d);font-variant-numeric:tabular-nums;min-width:34px;}
+.track-row.kind-light-ctl .lp-chk{display:flex;align-items:center;gap:3px;color:var(--c-text-3);}
+.track-row.kind-light-ctl .lp-key{display:flex;align-items:center;gap:4px;color:var(--c-accent);}
+.track-row.kind-light-ctl .lp-scene{color:var(--c-text-3);margin-left:4px;}
+.track-row.kind-light-ctl .lp-reset{background:var(--c-bg-2);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:2px 8px;cursor:pointer;font-size:11px;}
+.track-row.kind-light-ctl .lp-reset:hover{border-color:var(--c-accent);}
 .track-row.kind-light{height:30px;}
 .track-row.kind-light .light-empty{color:var(--c-text-3);font-size:11px;padding-left:6px;}
 .light-key{position:absolute;top:4px;width:14px;height:20px;margin-left:-7px;border-radius:3px;background:var(--c-accent);cursor:grab;box-shadow:0 0 0 1px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;user-select:none;}
@@ -474,7 +473,7 @@ body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-col
 .toolbar-slim button.active, .vp-toolbar button.active{background:var(--c-accent);color:#fff;border-color:var(--c-accent);}
 
 /* ===== 新手引导 / 教程（coach marks，对标专业软件 onboarding） ===== */
-.coach-mask{position:fixed;inset:0;z-index:9800;background:transparent;display:none;}
+.coach-mask{position:fixed;inset:0;z-index:9800;background:transparent;pointer-events:none;display:none;}
 .coach-card{position:fixed;z-index:9900;max-width:320px;background:var(--c-bg);border:1px solid var(--c-border-2);border-radius:8px;box-shadow:var(--c-shadow);padding:14px 16px;font-size:13px;color:var(--c-text);display:none;}
 .coach-card h4{margin:0 0 6px;font-size:14px;color:var(--c-accent-d);}
 .coach-card p{margin:0 0 10px;line-height:1.5;color:var(--c-text-2);}
@@ -743,21 +742,6 @@ body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-col
           <input id="tlKfAllN" type="number" value="1" style="width:48px" title="偏移帧数" data-i18n-title="tl.offsetFrames">
           <button id="tlKfAllApply" class="kf-add" type="button" title="按输入帧数偏移所有关键帧" data-i18n="tl.offset" data-i18n-title="tl.offsetTitle">偏移</button>
       </div>
-        <div class="light-bar" id="lightBar">
-          <span class="lb-tag"><img class="ico" src="svg/gip-sun.svg"> 光照<span id="lpSceneName" class="lp-scene"></span></span>
-          <span class="lb-ctl"><label>时间 <span id="lpTimeV" class="lp-val">12:00</span></label><input id="lpTime" type="range" min="0" max="2400" value="1200"></span>
-          <span class="lb-ctl"><label>太阳 <span id="lpSunV" class="lp-val">1.00</span></label><input id="lpSun" type="range" min="0" max="200" value="100"></span>
-          <span class="lb-ctl"><label>环境 <span id="lpAmbV" class="lp-val">1.00</span></label><input id="lpAmb" type="range" min="0" max="200" value="100"></span>
-          <span class="lb-ctl"><label>雾 <span id="lpFogV" class="lp-val">0.020</span></label><input id="lpFog" type="range" min="0" max="200" value="20"></span>
-          <span class="lp-chk"><input id="lpFogOn" type="checkbox" checked><label>雾</label></span>
-          <span class="lp-chk"><input id="lpShadow" type="checkbox" checked><label>阴影</label></span>
-          <span class="lp-chk"><input id="lpVign" type="checkbox" checked><label>暗角</label></span>
-          <span class="lp-chk"><input id="lpTone" type="checkbox" checked><label>调色</label></span>
-          <span class="lp-chk"><input id="lpBloom" type="checkbox"><label>泛光</label></span>
-          <span class="lb-ctl"><label>光影包</label><select id="lpPack"><option value="vanilla">原版 Vanilla</option></select></span>
-          <span class="lp-key"><input id="lpKey" type="checkbox"><label>改动落到播放头关键帧</label></span>
-          <button id="lpReset" class="lp-reset" type="button">重置</button>
-        </div>
         <div class="timeline-tabs">
           <div class="tab-item active" id="tabFilm">主序列</div>
           <div class="tab-add" id="btnNewSeq" title="新建序列" data-i18n="tl.tabNew" data-i18n-title="tl.newSeqTitle">+ 序列</div>
@@ -2476,14 +2460,58 @@ function appendActorTrackSection(s, allTracks, pxPerTick){
   });
 }
 
-/* ===== 光照轨（时间轴内嵌）：关键帧标记 + 拖动/右键删/空白处点加 ===== */
-function lightReqFor(tick){
-  var e = GLR.env;
-  return { time:e.time, sun:e.sun, amb:e.amb, fog:(e.fogOn?e.fog:0), fogOn:!!e.fogOn,
-           shadow:!!e.shadow, vign:!!e.vign, tone:!!e.tone, bloom:!!e.bloom, pack:e.pack||'vanilla',
-           key:true, tick:tick };
+function lightFmt(t){ var h=Math.floor(t*24), m=Math.floor((t*24-h)*60); return (h<10?'0':'')+h+':'+(m<10?'0':'')+m; }
+function syncLightControls(){
+  function val(id){ return document.getElementById(id); }
+  var e=GLR.env, t;
+  t=val('lpTime'); if(t) t.value=Math.round(e.time*2400); var tv=val('lpTimeV'); if(tv) tv.textContent=lightFmt(e.time);
+  t=val('lpSun'); if(t) t.value=Math.round(e.sun*100); var suv=val('lpSunV'); if(suv) suv.textContent=e.sun.toFixed(2);
+  t=val('lpAmb'); if(t) t.value=Math.round(e.amb*100); var amv=val('lpAmbV'); if(amv) amv.textContent=e.amb.toFixed(2);
+  t=val('lpFog'); if(t) t.value=Math.round(e.fog*1000); var fgv=val('lpFogV'); if(fgv) fgv.textContent=e.fog.toFixed(3);
+  t=val('lpFogOn'); if(t) t.checked=!!e.fogOn;
+  t=val('lpShadow'); if(t) t.checked=!!e.shadow;
+  t=val('lpVign'); if(t) t.checked=!!e.vign;
+  t=val('lpTone'); if(t) t.checked=!!e.tone;
+  t=val('lpBloom'); if(t) t.checked=!!e.bloom;
+  t=val('lpPack'); if(t && e.pack) t.value=e.pack;
 }
-function addLightKeyAtCursor(){ var s = window.bbsState || {}; send('setSceneLight', lightReqFor(s.cursor||0)); }
+function lightEnvSnap(){
+  var e=GLR.env;
+  return { time:e.time, sun:e.sun, amb:e.amb, fog:(e.fogOn?e.fog:0), fogOn:!!e.fogOn, shadow:!!e.shadow, vign:!!e.vign, tone:!!e.tone, bloom:!!e.bloom, pack:e.pack||'vanilla' };
+}
+function mirrorLightKey(tick, snap){
+  if(!window.bbsLight) window.bbsLight = { light:null, keys:[], packs:[], sceneName:'' };
+  if(!window.bbsLight.keys) window.bbsLight.keys = [];
+  var arr=window.bbsLight.keys, fi=-1;
+  for(var i=0;i<arr.length;i++){ if(arr[i].tick===tick){ fi=i; break; } }
+  if(fi>=0) arr[fi]=snap; else arr.push(snap);
+  arr.sort(function(a,b){return a.tick-b.tick;});
+  window._selLightTick = tick;
+}
+function pushLightFromControls(){
+  var key = document.getElementById('lpKey') && document.getElementById('lpKey').checked;
+  var req = lightEnvSnap();
+  if(key){
+    var s=window.bbsState||{}; var tk=(s.cursor||0); req.key=true; req.tick=tk;
+    var snap={ tick:tk, light:lightEnvSnap() };
+    if(!GLR.lightKeys) GLR.lightKeys=[];
+    var exi=-1; for(var i=0;i<GLR.lightKeys.length;i++){ if(GLR.lightKeys[i].tick===tk){ exi=i; break; } }
+    if(exi>=0) GLR.lightKeys[exi]=snap; else GLR.lightKeys.push(snap);
+    GLR.lightKeys.sort(function(a,b){return a.tick-b.tick;});
+    mirrorLightKey(tk, snap);
+    /* 延迟重绘：拖动滑块时不要重建控件行，否则会打断拖动 */
+    clearTimeout(window._lightRepaintT);
+    window._lightRepaintT = setTimeout(function(){ try{ renderTimeline(window.bbsState); }catch(e){} }, 450);
+  }
+  send('setSceneLight', req);
+}
+function lightReqFor(tick){ var req = lightEnvSnap(); req.key = true; req.tick = tick; return req; }
+function addLightKeyAtCursor(){
+  var s = window.bbsState || {}; var tk = s.cursor || 0;
+  mirrorLightKey(tk, { tick:tk, light:lightEnvSnap() });
+  try{ renderTimeline(window.bbsState); }catch(e){}
+  send('setSceneLight', lightReqFor(tk));
+}
 function startLightKeyDrag(e, fromTick, el, pxPerTick){
   var rect = el.parentNode.getBoundingClientRect();
   el.classList.add('drag');
@@ -2497,27 +2525,74 @@ function startLightKeyDrag(e, fromTick, el, pxPerTick){
   document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
   e.preventDefault();
 }
+function wireLightControls(){
+  var row = document.getElementById('lightCtlRow'); if(!row) return;
+  function val(id){ return document.getElementById(id); }
+  if(!GLR._lightEditing) GLR._lightEditing = 0;
+  row.addEventListener('input', function(){ GLR._lightEditing = Date.now()+400; });
+  var t=val('lpTime'); if(t) t.oninput=function(){ GLR.env.time=(+t.value)/2400; var v=val('lpTimeV'); if(v) v.textContent=lightFmt(GLR.env.time); pushLightFromControls(); };
+  var su=val('lpSun'); if(su) su.oninput=function(){ GLR.env.sun=(+su.value)/100; var v=val('lpSunV'); if(v) v.textContent=GLR.env.sun.toFixed(2); pushLightFromControls(); };
+  var am=val('lpAmb'); if(am) am.oninput=function(){ GLR.env.amb=(+am.value)/100; var v=val('lpAmbV'); if(v) v.textContent=GLR.env.amb.toFixed(2); pushLightFromControls(); };
+  var fg=val('lpFog'); if(fg) fg.oninput=function(){ GLR.env.fog=(+fg.value)/1000; var v=val('lpFogV'); if(v) v.textContent=GLR.env.fog.toFixed(3); pushLightFromControls(); };
+  var fo=val('lpFogOn'); if(fo) fo.onchange=function(){ GLR.env.fogOn=fo.checked; if(!fo.checked) GLR.env.fog=0; pushLightFromControls(); };
+  var sh=val('lpShadow'); if(sh) sh.onchange=function(){ GLR.env.shadow=sh.checked; pushLightFromControls(); };
+  var vg=val('lpVign'); if(vg) vg.onchange=function(){ GLR.env.vign=vg.checked; pushLightFromControls(); };
+  var tn=val('lpTone'); if(tn) tn.onchange=function(){ GLR.env.tone=tn.checked; pushLightFromControls(); };
+  var bl=val('lpBloom'); if(bl) bl.onchange=function(){ GLR.env.bloom=bl.checked; pushLightFromControls(); };
+  var pk=val('lpPack'); if(pk) pk.onchange=function(){ GLR.env.pack=pk.value; pushLightFromControls(); };
+  var rst=val('lpReset'); if(rst) rst.onclick=function(){ var d=GLR.sceneLight||{time:0.5,sun:1.0,amb:1.0,fog:0.02,fogOn:true,shadow:true,vign:true,tone:true,bloom:false,pack:'vanilla'}; Object.assign(GLR.env,d); syncLightControls(); pushLightFromControls(); };
+  GLR._syncLightControls = syncLightControls;
+  syncLightControls();
+}
 function appendLightTrack(s, pxPerTick){
   var tracksEl = document.getElementById('tracks');
   if(!tracksEl) return;
+  /* 控件轨：光照控件就是时间轴里的一条轨（不在时间轴之外） */
+  var ctl = document.createElement('div'); ctl.className = 'track-row kind-light-ctl'; ctl.id = 'lightCtlRow';
+  ctl.innerHTML =
+      '<span class="track-label">光照<span id="lpSceneName" class="lp-scene"></span></span>'
+    + '<span class="lb-ctl"><label>时间 <span id="lpTimeV" class="lp-val">12:00</span></label><input id="lpTime" type="range" min="0" max="2400" value="1200"></span>'
+    + '<span class="lb-ctl"><label>太阳 <span id="lpSunV" class="lp-val">1.00</span></label><input id="lpSun" type="range" min="0" max="200" value="100"></span>'
+    + '<span class="lb-ctl"><label>环境 <span id="lpAmbV" class="lp-val">1.00</span></label><input id="lpAmb" type="range" min="0" max="200" value="100"></span>'
+    + '<span class="lb-ctl"><label>雾 <span id="lpFogV" class="lp-val">0.020</span></label><input id="lpFog" type="range" min="0" max="200" value="20"></span>'
+    + '<span class="lp-chk"><input id="lpFogOn" type="checkbox" checked><label>雾</label></span>'
+    + '<span class="lp-chk"><input id="lpShadow" type="checkbox" checked><label>阴影</label></span>'
+    + '<span class="lp-chk"><input id="lpVign" type="checkbox" checked><label>暗角</label></span>'
+    + '<span class="lp-chk"><input id="lpTone" type="checkbox" checked><label>调色</label></span>'
+    + '<span class="lp-chk"><input id="lpBloom" type="checkbox"><label>泛光</label></span>'
+    + '<span class="lb-ctl"><label>光影包</label><select id="lpPack"><option value="vanilla">原版 Vanilla</option></select></span>'
+    + '<span class="lp-key"><input id="lpKey" type="checkbox"><label>改动落到播放头关键帧</label></span>'
+    + '<button id="lpReset" class="lp-reset" type="button">重置</button>';
+  if(window.bbsLight){
+    var sn = ctl.querySelector('#lpSceneName');
+    if(sn && window.bbsLight.sceneName) sn.textContent = ' · ' + window.bbsLight.sceneName;
+    var sel = ctl.querySelector('#lpPack');
+    if(sel && window.bbsLight.packs && window.bbsLight.packs.length){
+      sel.innerHTML = '';
+      window.bbsLight.packs.forEach(function(p){ var o=document.createElement('option'); o.value=p.id; o.textContent=p.name; sel.appendChild(o); });
+      if(window.bbsLight.activePack) sel.value = window.bbsLight.activePack;
+    }
+  }
+  tracksEl.appendChild(ctl);
+  /* 关键帧标记轨 */
   var row = document.createElement('div'); row.className = 'track-row kind-light'; row.dataset.kind = 'light';
   row.style.setProperty('--track-accent', 'var(--c-accent)');
   var flags = document.createElement('span'); flags.className = 'track-flags';
   var add = document.createElement('button'); add.type = 'button'; add.className = 'track-flag'; add.title = '在播放头添加光照关键帧'; add.textContent = '＋';
   add.onclick = function(e){ e.stopPropagation(); addLightKeyAtCursor(); };
   flags.appendChild(add); row.appendChild(flags);
-  var lab = document.createElement('span'); lab.className = 'track-label'; lab.textContent = '光照';
+  var lab = document.createElement('span'); lab.className = 'track-label'; lab.textContent = '光照关键帧';
   row.appendChild(lab);
   var keys = (window.bbsLight && window.bbsLight.keys) || [];
   if(!keys.length){
     var ph = document.createElement('span'); ph.className = 'light-empty';
-    ph.textContent = '默认光照 · 点空白处或“＋”打关键帧；双击关键帧改值，拖动移动，右键删除';
+    ph.textContent = '点空白处或“＋”打关键帧；双击关键帧改值，拖动移动，右键删除';
     row.appendChild(ph);
   } else {
     keys.forEach(function(k){
       var m = document.createElement('div'); m.className = 'light-key' + (window._selLightTick === k.tick ? ' sel' : '');
       m.style.left = (120 + k.tick * pxPerTick) + 'px';
-      m.title = '光照关键帧 @' + k.tick + '（拖动移动 · 右键删除）';
+      m.title = '光照关键帧 @' + k.tick + '（拖动移动 · 单击跳帧 · 双击改值 · 右键删除）';
       m.textContent = '☀';
       m.onmousedown = function(e){ if(e.button !== 0) return; e.stopPropagation(); startLightKeyDrag(e, k.tick, m, pxPerTick); };
       m.onclick = function(e){ e.stopPropagation(); window._selLightTick = k.tick; send('setCursor', { tick: k.tick }); renderTimeline(window.bbsState); };
@@ -2531,9 +2606,12 @@ function appendLightTrack(s, pxPerTick){
     if(t !== row && !(t.classList && t.classList.contains('light-empty'))) return;
     var rect = row.getBoundingClientRect();
     var tick = Math.max(0, Math.round((e.clientX - rect.left - 120) / pxPerTick));
+    mirrorLightKey(tick, { tick:tick, light:lightEnvSnap() });
+    try{ renderTimeline(window.bbsState); }catch(err){}
     send('setSceneLight', lightReqFor(tick));
   });
   tracksEl.appendChild(row);
+  wireLightControls();
 }
 
 /* 时间轴主渲染：标签栏 → 刻度尺 → 轨道（多轨：场景/相机/音频；单轨：角色剪辑）→ 播放头 → 拴绳叠加。
@@ -2712,7 +2790,7 @@ function renderAll(){
   if(!s) return;
   if(!window.__bbsReady){ window.__bbsReady = true; showTrialWarning(); var boot = document.getElementById('bbsBoot'); if(boot){ boot.classList.add('hide'); setTimeout(function(){ if(boot.parentNode) boot.parentNode.removeChild(boot); }, 220); } }
   /* 首次进入自动跑一次新手引导（localStorage 记忆，仅一次） */
-  if(!localStorage.getItem('bbs_tour_seen')){ try{ localStorage.setItem('bbs_tour_seen','1'); }catch(e){} setTimeout(startTour, 800); }
+  /* 新手引导不再自动弹出（可从 帮助 → 新手引导 手动开启） */
   /* Task #19: 工具栏模式从状态重放（整页重建后保持），与 window.bbsSetToolbarMode 即时切换一致。 */
   window.__toolbarMode = !!(s && s.toolbarMode);
   document.body.classList.toggle('tb-mode', window.__toolbarMode);
@@ -5643,58 +5721,6 @@ GLR._glslDirty = true;
     try{ renderTimeline(window.bbsState); }catch(e){}
   };
   /* #lightPop 控件接线：所有改动即时更新 GLR.env 并回传 Java（场景绑定持久化；关键帧模式落到播放头） */
-  function bindLightPop(){
-    function val(id){ return document.getElementById(id); }
-    function syncControls(){
-      var e=GLR.env, t;
-      t=val('lpTime'); if(t) t.value=Math.round(e.time*2400); var tv=val('lpTimeV'); if(tv) tv.textContent=fmtTime(e.time);
-      t=val('lpSun'); if(t) t.value=Math.round(e.sun*100); var suv=val('lpSunV'); if(suv) suv.textContent=e.sun.toFixed(2);
-      t=val('lpAmb'); if(t) t.value=Math.round(e.amb*100); var amv=val('lpAmbV'); if(amv) amv.textContent=e.amb.toFixed(2);
-      t=val('lpFog'); if(t) t.value=Math.round(e.fog*1000); var fgv=val('lpFogV'); if(fgv) fgv.textContent=e.fog.toFixed(3);
-      t=val('lpFogOn'); if(t) t.checked=!!e.fogOn;
-      t=val('lpShadow'); if(t) t.checked=!!e.shadow;
-      t=val('lpVign'); if(t) t.checked=!!e.vign;
-      t=val('lpTone'); if(t) t.checked=!!e.tone;
-      t=val('lpBloom'); if(t) t.checked=!!e.bloom;
-      t=val('lpPack'); if(t && e.pack) t.value=e.pack;
-    }
-    function pushLight(){
-      var e=GLR.env, key = val('lpKey') && val('lpKey').checked, req = {
-        time:e.time, sun:e.sun, amb:e.amb, fog:(e.fogOn?e.fog:0), fogOn:!!e.fogOn,
-        shadow:!!e.shadow, vign:!!e.vign, tone:!!e.tone, bloom:!!e.bloom, pack:e.pack||'vanilla' };
-      if(key){
-        req.key=true; var s=window.bbsState||{}; var tk=(s.cursor||0); req.tick=tk;
-        var snap={tick:tk, light:{time:e.time,sun:e.sun,amb:e.amb,fog:(e.fogOn?e.fog:0),fogOn:e.fogOn,shadow:e.shadow,vign:e.vign,tone:e.tone,bloom:e.bloom,pack:e.pack||'vanilla'}};
-        if(!GLR.lightKeys) GLR.lightKeys=[];
-        var exi=-1; for(var i=0;i<GLR.lightKeys.length;i++){ if(GLR.lightKeys[i].tick===tk){ exi=i; break; } }
-        if(exi>=0) GLR.lightKeys[exi]=snap; else GLR.lightKeys.push(snap);
-        GLR.lightKeys.sort(function(a,b){return a.tick-b.tick;});
-        /* 同步时间轴光照轨标记 */
-        if(!window.bbsLight) window.bbsLight = { light:null, keys:[], packs:[], sceneName:'' };
-        if(!window.bbsLight.keys) window.bbsLight.keys = [];
-        var lk=window.bbsLight.keys, fi=-1;
-        for(var j=0;j<lk.length;j++){ if(lk[j].tick===tk){ fi=j; break; } }
-        if(fi>=0) lk[fi]=snap; else lk.push(snap);
-        lk.sort(function(a,b){return a.tick-b.tick;});
-        try{ renderTimeline(window.bbsState); }catch(e){}
-      }
-      send('setSceneLight', req);
-    }
-    var lb=val('lightBar'); if(lb) lb.addEventListener('input', function(){ GLR._lightEditing = Date.now()+400; });
-    var t=val('lpTime'); if(t) t.oninput=function(){ GLR.env.time=(+t.value)/2400; var tv=val('lpTimeV'); if(tv) tv.textContent=fmtTime(GLR.env.time); pushLight(); };
-    var su=val('lpSun'); if(su) su.oninput=function(){ GLR.env.sun=(+su.value)/100; var suv=val('lpSunV'); if(suv) suv.textContent=GLR.env.sun.toFixed(2); pushLight(); };
-    var am=val('lpAmb'); if(am) am.oninput=function(){ GLR.env.amb=(+am.value)/100; var amv=val('lpAmbV'); if(amv) amv.textContent=GLR.env.amb.toFixed(2); pushLight(); };
-    var fg=val('lpFog'); if(fg) fg.oninput=function(){ GLR.env.fog=(+fg.value)/1000; var fgv=val('lpFogV'); if(fgv) fgv.textContent=GLR.env.fog.toFixed(3); pushLight(); };
-    var fo=val('lpFogOn'); if(fo) fo.onchange=function(){ GLR.env.fogOn=fo.checked; if(!fo.checked) GLR.env.fog=0; pushLight(); };
-    var sh=val('lpShadow'); if(sh) sh.onchange=function(){ GLR.env.shadow=sh.checked; pushLight(); };
-    var vg=val('lpVign'); if(vg) vg.onchange=function(){ GLR.env.vign=vg.checked; pushLight(); };
-    var tn=val('lpTone'); if(tn) tn.onchange=function(){ GLR.env.tone=tn.checked; pushLight(); };
-    var bl=val('lpBloom'); if(bl) bl.onchange=function(){ GLR.env.bloom=bl.checked; pushLight(); };
-    var pk=val('lpPack'); if(pk) pk.onchange=function(){ GLR.env.pack=pk.value; pushLight(); };
-    var rst=val('lpReset'); if(rst) rst.onclick=function(){ var d=GLR.sceneLight||{time:0.5,sun:1.0,amb:1.0,fog:0.02,fogOn:true,shadow:true,vign:true,tone:true,bloom:false,pack:'vanilla'}; Object.assign(GLR.env,d); syncControls(); pushLight(); };
-    GLR._syncLightControls = syncControls;
-    syncControls();
-  }
   function hex2rgb(h){ h=h.replace('#',''); if(h.length<6) return null; return [parseInt(h.substr(0,2),16)/255,parseInt(h.substr(2,2),16)/255,parseInt(h.substr(4,2),16)/255]; }
   function applyPack(id){
     /* 切换内置光影包：移除旧的内置插件，载入新的（模组插件不受影响） */
@@ -5715,7 +5741,6 @@ GLR._glslDirty = true;
   /* 内置光影包默认不激活，仅在面板下拉选中时经 applyPack 挂载（模组插件不受此限） */
   GLR._packs['golden'].plugin._builtin=true; GLR._packs['night'].plugin._builtin=true;
 
-  bindLightPop();
   send('webglRequestEnv', {});
   send('webglRequestModels', {});
   send('webglRequestWorld', {});

@@ -74,8 +74,8 @@ public final class EditorStrings
         put("clip.circleTitle", "剪切蒙版：圆形", "Clip mask: Circle");
 
         /* ----- loading / empty ----- */
-        put("preview.loading", "正在加载预览世界…", "Loading preview world…");
-        put("preview.empty", "实时预览：进入或加载一个世界后，这里会显示 Minecraft 的 3D 画面。", "Live preview: after entering or loading a world, Minecraft's 3D view will appear here.");
+        put("preview.loading", "正在加载…", "Loading…");
+        put("preview.empty", "暂无预览内容", "No preview");
 
         /* ----- timeline toolbar ----- */
         put("tl.newSeq", "＋序列", "+ Sequence");

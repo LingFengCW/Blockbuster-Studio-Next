@@ -5971,12 +5971,6 @@ public class EditorBridge implements IHtmlBridge
         }
 
         scenes.saveIndex();
-
-        /* 关键帧落点后回推页面，让时间轴光照轨的标记立即出现/更新。 */
-        if (key)
-        {
-            pushSceneLight(scene);
-        }
     }
 
     /** 拖动光照关键帧：把 tick=from 的关键帧移到 tick=to（目标处已有则覆盖），落盘并回推。 */
