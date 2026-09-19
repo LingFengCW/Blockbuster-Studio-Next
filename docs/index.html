@@ -214,10 +214,11 @@ footer a{color:var(--text-dim);}
       <span class="tag">无限角色</span>
       <span class="tag">动作序列</span>
       <span class="tag">实时 3D 预览</span>
+      <span class="tag">场景属性关键帧</span>
       <span class="tag">HTML 编辑器</span>
     </div>
     <div class="cta">
-      <a class="btn" href="#start">⚡ 三步上手</a>
+      <a class="btn" href="#start">⚡ 六步上手</a>
       <a class="btn ghost" href="#tour">▶ 开始 UI 引导</a>
       <a class="btn ghost" href="tutorial.html">📘 阅读教程</a>
     </div>
@@ -241,25 +242,29 @@ footer a{color:var(--text-dim);}
   <div class="wrap">
     <div class="sec-head">
       <div class="kicker">Quick Start</div>
-      <h2>分步快速上手（5 步）</h2>
-      <p>从进入编辑器到导出成片，最短路径如下。</p>
+      <h2>分步快速上手（6 步）</h2>
+      <p>从打开编辑器到导出成片，最短路径如下。</p>
     </div>
     <div class="steps">
       <div class="step"><div class="num"></div><div>
         <h4>进入编辑器</h4>
-        <p>在游戏中打开 BBS-NEXT 编辑器（基于 MCEF / Chromium 的全屏 HTML 界面覆盖在原生 Dashboard 上）。</p>
+        <p>在游戏中打开 BBS-NEXT 编辑器——基于 MCEF / Chromium 的全屏 HTML 界面，覆盖在原生 Dashboard 之上。</p>
       </div></div>
       <div class="step"><div class="num"></div><div>
         <h4>资源库右键新建</h4>
-        <p>在左侧<strong>资源库</strong>面板右键 → 新建<strong>场景</strong>与<strong>角色</strong>（实体 / 模型方块 / 粒子等）。</p>
+        <p>左侧<strong>资源库</strong>右键 →「新建项」：<strong>场景</strong>、<strong>角色</strong>（生物 / 模型 / 粒子 / 方块）、<strong>相机</strong>等。点父项即可展开子菜单。</p>
       </div></div>
       <div class="step"><div class="num"></div><div>
         <h4>拖拽素材到时间轴</h4>
         <p>把场景、相机、音频等素材拖入底部<strong>时间轴</strong>，按轨道排列剪辑块与关键帧。</p>
       </div></div>
       <div class="step"><div class="num"></div><div>
-        <h4>预览播放</h4>
-        <p>点击主视口工具条的 <code>▶ 播放</code>，实时查看 3D 预览与相机运动；用播放头精确定位。</p>
+        <h4>打关键帧（场景属性轨）</h4>
+        <p>时间轴<strong>第一行就是「场景属性」轨</strong>——点空白处即在该帧打一个关键帧，可调<strong>时间 / 太阳 / 环境光 / 雾 / 暗角 / 调色</strong>，并给每帧选<strong>缓动曲线</strong>（线性 / 缓入 / 缓出 / 缓入缓出）。播放头一动，光照就按曲线插值。</p>
+      </div></div>
+      <div class="step"><div class="num"></div><div>
+        <h4>实时预览</h4>
+        <p>选中场景即刻在中央视口<strong>本地渲染</strong>，无需进入世界。点 <code>▶ 播放</code> 看角色与相机按关键帧运动；直接拖视口可移动角色，<code>Alt + 拖动</code> 可直接拖太阳。</p>
       </div></div>
       <div class="step"><div class="num"></div><div>
         <h4>导出</h4>
@@ -279,18 +284,18 @@ footer a{color:var(--text-dim);}
     </div>
 
     <div class="editor-mock" id="mock">
-      <div class="em-title" data-region="titlebar"><span class="dot"></span> BBS-N · 城市主序列.seqbbs <span style="margin-left:auto;color:var(--text-faint);font-size:11px;">30fps · 12.4s</span></div>
-      <div class="em-menu" data-region="menubar">文件 编辑 视图 轨道 关键帧 录制 渲染 窗口 设置</div>
+      <div class="em-title" data-region="titlebar"><span class="dot"></span> BBS-NEXT · 城市主序列 <span style="margin-left:auto;color:var(--text-faint);font-size:11px;">30fps · 12.4s</span></div>
+      <div class="em-menu" data-region="menubar">文件 编辑 视图 轨道 录制 窗口 帮助</div>
       <div class="em-body">
         <div class="em-asset" data-region="asset">
-          <div class="grp">场景工程</div>
+          <div class="grp">场景</div>
           <div class="it"><span class="sw" style="background:#4a90d9"></span>主城场景</div>
           <div class="it"><span class="sw" style="background:#4a90d9"></span>黄昏海岸</div>
-          <div class="grp">角色实体</div>
+          <div class="grp">角色</div>
           <div class="it"><span class="sw" style="background:#c45a5a"></span>玩家模型</div>
           <div class="it"><span class="sw" style="background:#c45a5a"></span>骷髅战士</div>
-          <div class="grp">动作模板</div>
-          <div class="it"><span class="sw" style="background:#5ac47a"></span>行走循环</div>
+          <div class="grp">相机</div>
+          <div class="it"><span class="sw" style="background:#5ac47a"></span>主相机</div>
         </div>
         <div class="em-main">
           <div class="em-prev" data-region="preview">
@@ -308,9 +313,10 @@ footer a{color:var(--text-dim);}
           </div>
           <div class="em-tl" data-region="timeline">
             <div class="ruler"><span>0:00</span><span>0:04</span><span>0:08</span><span>0:12</span></div>
-            <div class="trk"><span class="th">场景轨道</span><span class="lane"></span></div>
-            <div class="trk"><span class="th">全局相机轨道</span><span class="lane"></span></div>
-            <div class="trk"><span class="th">音频轨道</span><span class="lane" style="background:#4a7a4a"></span></div>
+            <div class="trk"><span class="th">场景属性</span><span class="lane" style="background:#b08a3b"></span></div>
+            <div class="trk"><span class="th">角色</span><span class="lane"></span></div>
+            <div class="trk"><span class="th">相机</span><span class="lane" style="background:#3b6fb3"></span></div>
+            <div class="trk"><span class="th">音频</span><span class="lane" style="background:#4a7a4a"></span></div>
           </div>
         </div>
       </div>
@@ -353,7 +359,7 @@ footer a{color:var(--text-dim);}
         <ul>
           <li>位置 / 旋转 / 缩放 / 轨迹关键帧</li>
           <li>线性、缓入、缓出、贝塞尔插值</li>
-          <li>对标专业关键帧曲线调节</li>
+          <li>「场景属性」轨把<strong>光照 / 时间 / 雾</strong>也变成可打帧的曲线</li>
         </ul>
       </div>
       <div class="col">
@@ -361,7 +367,7 @@ footer a{color:var(--text-dim);}
         <ul>
           <li>MCEF/Chromium 全屏 HTML 界面</li>
           <li>悬停高亮、原生级新建对话框</li>
-          <li>Java↔JS 桥接，44 个 gip 图标接入</li>
+          <li>Java↔JS 桥接，57 个 gip 图标接入</li>
         </ul>
       </div>
     </div>
@@ -418,7 +424,7 @@ const ICONS = [
   {f:"gip-zoom-out.svg", n:"缩小",       d:"视口缩小 / 时间轴缩放"},
   {f:"gip-diamonds.svg", n:"关键帧",     d:"添加 / 选择关键帧 (K)"},
   {f:"gip-camera.svg",   n:"相机",       d:"相机预览与运镜控制"},
-  {f:"gip-character.svg",n:"角色",       d:"新建 / 选择角色实体"},
+  {f:"gip-character.svg",n:"角色",       d:"新建 / 选择角色"},
   {f:"gip-folder.svg",   n:"资源库",     d:"打开素材资源箱"},
   {f:"gip-export.svg",   n:"导出",       d:"导出序列 / PNG 序列帧"},
   {f:"gip-import.svg",   n:"导入",       d:"导入音频 / 旧版动画"},
@@ -436,18 +442,18 @@ grid.innerHTML = ICONS.map(i =>
 
 /* ---------- 引导学习（guided tour） ---------- */
 const STEPS = [
-  {region:"titlebar", icon:"🏷️", title:"顶栏 · 工程信息",
-   text:"这里显示当前工程名、未保存标记（*）以及帧率与总时长。任何编辑都会触发脏标记提醒你保存。"},
+  {region:"titlebar", icon:"🏷️", title:"顶栏 · 工程与状态",
+   text:"显示当前工程与场景名、未保存标记（*）、帧率与总时长；右侧是保存、主题切换与关闭。任何编辑都会触发脏标记提醒你保存。"},
   {region:"menubar", icon:"🧭", title:"主菜单栏",
-   text:"文件 / 编辑 / 视图 / 轨道 / 关键帧 / 录制 / 渲染 / 窗口 / 设置——所有功能入口。悬停展开下拉，支持子菜单与快捷键。"},
+   text:"文件 / 编辑 / 视图 / 轨道 / 录制 / 窗口 / 帮助。悬停展开下拉；「帮助」里有新手引导、快捷键一览、教程文档与命令面板。"},
   {region:"asset", icon:"📦", title:"资源库（左侧）",
-   text:"按场景、角色、动作模板、音频等分组管理素材。右键可新建场景 / 角色 / 实体，或导入外部资源。"},
+   text:"按场景、角色、相机等分组管理素材。在空白处右键 →「新建项」即可新建场景 / 角色 / 粒子 / 物品 / 相机；父项点击即展开子菜单。"},
   {region:"preview", icon:"🎥", title:"预览视口（中央）",
-   text:"实时 3D 预览主相机画面，支持网格、中心线、截图等工具。所见即所得地查看动画与运镜效果。"},
+   text:"选中场景即在本地实时渲染，无需进入世界。可直接拖动角色摆位，按住 Alt 拖动可拖太阳（改光照时间）；拖动时对象会有白色选中框。"},
   {region:"dialog", icon:"💬", title:"对话气泡 / 对话框（F1）",
    text:"右上角对话框支持按钮、输入框、进度条与缓动动画，用于加载、确认与提示交互，体验接近原生。"},
   {region:"timeline", icon:"🎞️", title:"时间轴（底部）",
-   text:"多轨道剪辑核心区：场景、相机、音频、标记轨道并排。拖拽剪辑块、添加关键帧、拖动播放头定位帧。"}
+   text:"第一行是「场景属性」轨（光照/时间/雾等可按帧调，带缓动曲线），下面是角色、相机、音频轨。拖拽剪辑块、点空白打关键帧、拖播放头定位。"}
 ];
 const spot=document.getElementById("spot"), box=document.getElementById("tourBox");
 const elTitle=document.getElementById("tourTitle"), elText=document.getElementById("tourText");

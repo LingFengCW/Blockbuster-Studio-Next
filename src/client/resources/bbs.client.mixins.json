@@ -18,7 +18,6 @@
         "WindowMixin",
         "AvatarRendererMixin",
         "LivingEntityRendererMixin",
-        "GuiLoadingOverlayMixin",
         "HudRelocateMixin",
         "iris.CustomUniformsAccessor",
         "iris.CustomUniformsBuilderMixin",

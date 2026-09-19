@@ -331,16 +331,6 @@ public class EditorBridge implements IHtmlBridge
     private static boolean pendingRefresh = false;
     private static boolean tickHookRegistered = false;
     private static EditorBridge instance;
-    /** Whether the editor has opened a preview/world (true after a successful
-     *  openWorld; cleared on exitPreviewWorld / closeEditor). Drives the
-     *  inWorld flag the HTML page reads to toggle the preview-world buttons. */
-    private static boolean inWorld = false;
-    /** True only while this editor owns the live world the user entered from
-     *  the editor (a scene's bound singleplayer world via enterSceneWorld).
-     *  Drives the "owningPreviewWorld" flag the HTML page reads to decide
-     *  whether the exit-world button is shown. False the moment the
-     *  world is torn down so the button can never outlive the world. */
-    private static boolean owningPreviewWorld = false;
     /** Task #19: 工具栏模式。开启后编辑器隐藏素材箱/时间轴/顶栏等面板，仅保留一条
      *  悬浮工具栏，中央区域透明、露出背后实时渲染的游玩世界（blitPreviewWorld 同步暂停）。 */
     private static boolean toolbarMode = false;
@@ -353,27 +343,7 @@ public class EditorBridge implements IHtmlBridge
     private static float[] hudRect = {0.03f, 0.03f, 0.94f, 0.94f};
     public static boolean isHudRelocationActive() { return hudRelocation; }
     public static float[] getHudRect() { return hudRect; }
-    /** Folder name of the singleplayer world the editor most recently opened
-     *  through enterSceneWorld, or null when no editor-owned world is loaded.
-     *  The editor overlay sits on top of a still-running world, so mc.level is
-     *  a useless "am I in the target world" probe; this is the only reliable
-     *  one and lets a scene switch decide between no-op and full reload. */
-    private static volatile String loadedPreviewWorldName = null;
-    /** The scene-bound world that the fixed preview world (bbs_preview) was last
-     *  copied from. Lets a scene re-entry detect "already previewing this exact
-     *  scene's world" and skip the copy/reload. */
-    private static volatile String previewSourceWorld = null;
-    /** Reserved fixed preview world name. The editor always copies the active
-     *  scene's bound world into this world and opens IT, instead of opening the
-     *  user's actual scene save. Matches the user's explicit instruction:
-     *  copy the bound world, rename it to this, delete the old one first. */
-    private static final String PREVIEW_WORLD = "bbs_preview";
 
-    /** Why the last preview-world entry failed, or empty when it succeeded (or
-     *  was never attempted). The page shows this instead of a confident
-     *  "预览世界: X" label, so a failed or half-working entry can never be
-     *  presented as a working one. */
-    private static volatile String previewError = "";
 
 
     /** Known mods that conflict with BBS-Next (MCEF browser overlay + Sodium/Iris
@@ -390,16 +360,6 @@ public class EditorBridge implements IHtmlBridge
         new String[]{"embeddium", "Embeddium 与本项目锁定的 Sodium 0.9.0 渲染后端冲突。"}
     );
     private static boolean conflictsWarned = false;
-    /** Deadline guarding a scene-to-scene world switch. openWorld is
-     *  asynchronous and its completion callback is never invoked when the
-     *  target folder is missing (vanilla shows its own error screen instead),
-     *  so the guard is time-bounded rather than a plain boolean and thus can
-     *  never wedge the editor permanently. */
-    private static volatile long worldSwitchUntil = 0L;
-    private static final long WORLD_SWITCH_TIMEOUT_MS = 60000L;
-    /** Re-entrancy guard for exitPreviewWorld: a double fire (e.g. button
-     *  + shortcut, or rapid toggles) must not re-enter the teardown path. */
-    private static boolean exitingPreviewWorld = false;
 
     /* Leash (D1) editing state. Anchors are picked via screen raycast and hold the
      * authoritative screen coords (Java projects the world point) plus the picked
@@ -583,11 +543,6 @@ public class EditorBridge implements IHtmlBridge
 
         UIFilmPanel panel = bridge.panel;
 
-        if (Minecraft.getInstance().level != null && !isSwitchingWorld())
-        {
-            clearEnteringWorld();
-        }
-
         BBSProject project = ProjectManager.get() == null ? null : ProjectManager.get().getCurrent();
         SceneManager scenes = SceneManager.get();
         Film film = panel.getData();
@@ -602,16 +557,7 @@ public class EditorBridge implements IHtmlBridge
          * active row in the scene tree; scene (display name) is not unique
          * enough and is localised, so it can never be used for identity. */
         root.addProperty("activeScene", current == null ? "" : current.id);
-        root.addProperty("inWorld", inWorld || Minecraft.getInstance().level != null);
-        root.addProperty("owningPreviewWorld", owningPreviewWorld);
         root.addProperty("toolbarMode", toolbarMode);
-        root.addProperty("worldLoading", isEnteringWorld());
-        /* The world the editor actually opened (empty when none) and the reason
-         * the last attempt failed. The page reports these instead of the
-         * scene's configured background, so a broken entry cannot look like a
-         * working one. */
-        root.addProperty("previewWorldLoaded", loadedPreviewWorldName == null ? "" : loadedPreviewWorldName);
-        root.addProperty("previewError", previewError);
 
         root.addProperty("cursor", panel.getCursor());
         /* 主预览 = 本地无世界渲染；播放状态由本地播放循环驱动（非 runner）。 */
@@ -1845,9 +1791,6 @@ public class EditorBridge implements IHtmlBridge
             case "createCharacter":
                 createCharacter(panel, req);
                 break;
-            case "openNativeCreate":
-                openNativeCreate(panel, req.has("type") ? req.get("type").getAsString() : null);
-                break;
             case "dropCamera":
                 dropCamera(panel,
                     req.has("cameraId") ? req.get("cameraId").getAsString() : "",
@@ -1978,9 +1921,6 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "lightKeyDelete":
                 lightKeyDelete(panel, req);
-                break;
-            case "webglRequestCreature":
-                pushWebglCreature(panel, req.has("index") ? req.get("index").getAsInt() : -1);
                 break;
             case "webglRequestWorld":
                 pushWebglWorld(panel);
@@ -2355,12 +2295,6 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "newItem":
                 createItem(panel, "");
-                break;
-            case "enterSceneWorld":
-                enterSceneWorld(panel);
-                break;
-            case "exitPreviewWorld":
-                exitPreviewWorld();
                 break;
             case "setToolbarMode":
             {
@@ -2923,42 +2857,8 @@ public class EditorBridge implements IHtmlBridge
      *  from the HTML modal (the old Swing dialog was hidden by the MCEF
      *  overlay). */
 
-    private static volatile long enteringWorldUntil = 0L;
-    private static final long ENTERING_WORLD_TIMEOUT_MS = 15000L;
 
 
-    private static void clearEnteringWorld()
-    {
-        enteringWorldUntil = 0L;
-
-        /* Hide the web-side loading spinner via the same injection point. */
-        MCEFUI.injectScript("window.bbsSetWorldLoading(false);");
-    }
-
-    public static boolean isEnteringWorld()
-    {
-        if (System.currentTimeMillis() < enteringWorldUntil)
-        {
-            return true;
-        }
-
-        /* Timed out: drop the stale flag so it cannot suppress the loading
-         * overlay of a subsequent, unrelated (normal) world join. */
-        enteringWorldUntil = 0L;
-        return false;
-    }
-
-    /**
-     * True when the editor currently owns a preview world (i.e. we entered a
-     * scene/sequence-bound world). Used by the LoadingOverlay mixin to decide
-     * whether to paint the browser on top of the native loading screen. When
-     * false (a normal single-player world join the editor does not own) the
-     * vanilla LoadingOverlay is left completely alone.
-     */
-    public static boolean isBrowserOverlayActive()
-    {
-        return owningPreviewWorld && MCEFUI.isReady();
-    }
 
 
     /** Stop MC's ambient/menu background music. The editor is a rendering surface
@@ -3028,36 +2928,11 @@ public class EditorBridge implements IHtmlBridge
     }
 
 
-    private static void endWorldSwitch()
-    {
-        worldSwitchUntil = 0L;
-    }
-
-    /** True between the clearClientLevel of a scene switch and the completion
-     *  callback of the replacement openWorld. Used to stop the periodic state
-     *  push from clearing the loading spinner mid-switch. */
-    private static boolean isSwitchingWorld()
-    {
-        return System.currentTimeMillis() < worldSwitchUntil;
-    }
 
 
-    private static void enterSceneWorld(UIFilmPanel panel)
-    {
-        SceneManager scenes = SceneManager.get();
-        Scene current = scenes == null ? null : scenes.getCurrent();
-        String world = (current == null || current.background == null || current.background.isEmpty()) ? null : current.background;
-
-        enterSceneWorldNamed(panel, world);
-    }
 
 
-    /** 核心：进入指定名称的绑定世界预览。 {@link #enterSceneWorld(UIFilmPanel)} 从"当前场景"
-     *  推导 world；序列自动进预览（Task #18）则直接传入解析出的场景世界名，二者共用此实现。 */
-    /* 进世界逻辑已删除（泠沨铁律：编辑器永不进世界，预览完全由网页 WebGL 渲染）。 */
-    private static void enterSceneWorldNamed(UIFilmPanel panel, String world)
-    {
-    }
+
 
 
     private static void deleteRecursive(Path path) throws IOException
@@ -3118,10 +2993,6 @@ public class EditorBridge implements IHtmlBridge
     }
 
 
-    /* 进世界逻辑已删除（泠沨铁律：编辑器永不进/退世界，预览完全由网页 WebGL 渲染）。 */
-    public static void exitPreviewWorld()
-    {
-    }
 
     private static void createCamera(UIFilmPanel panel, String name)
     {
@@ -3719,23 +3590,6 @@ public class EditorBridge implements IHtmlBridge
                 MCEFUI.pushState();
             }
 
-            /* Task #21: 进世界预览期间，若编辑器屏（承载 UIDashboard 的 UIScreen）
-             * 被 MC 顶掉（原生世界屏 / LoadingOverlay / 暂停菜单 / 错误屏 等），
-             * 立即重开编辑器屏使其常驻最顶层绘制，浏览器永不被"顶掉"。
-             * 仅在：① 本编辑器拥有预览世界；② 当前确实已加载某世界（mc.level!=null，
-             * 避免在缺世界时把错误屏强行盖成编辑器）；③ 没有世界切换在进行中
-             * （避开 LoadingOverlay 期间反复重开干扰 openWorld）；④ 当前屏不是
-             * 编辑器 UIScreen 时，才执行重断言。重开用 mc.execute 保证主线程。 */
-            if (owningPreviewWorld && Minecraft.getInstance().level != null && !isSwitchingWorld())
-            {
-                if (!(UIScreen.getCurrentMenu() instanceof UIDashboard))
-                {
-                    UIDashboard dashboard = BBSModClient.getDashboard();
-
-                    dashboard.setReturnToEditor(true);
-                    Minecraft.getInstance().execute(() -> UIScreen.open(dashboard));
-                }
-            }
         });
     }
 
@@ -4027,82 +3881,6 @@ public class EditorBridge implements IHtmlBridge
         }
     }
 
-    private static void openNativeCreate(UIFilmPanel panel, String type)
-    {
-        if (type == null || type.isEmpty())
-        {
-            return;
-        }
-
-        dropFullscreenForNativeDialog();
-        MCEFUI.setBrowserSuspended(true);
-
-        Runnable resume = () -> MCEFUI.setBrowserSuspended(false);
-
-        switch (type)
-        {
-            case "newScene":
-                NativeDialog.sceneDialog((name, world) ->
-                {
-                    if (name != null)
-                    {
-                        Minecraft.getInstance().execute(() -> createScene(panel, name, world));
-                    }
-
-                    resume.run();
-                });
-                break;
-            case "newCharacter":
-                NativeDialog.characterDialog(r ->
-                {
-                    Minecraft.getInstance().execute(() -> createCharacter(panel, r));
-                    resume.run();
-                });
-                break;
-            case "newItem":
-                NativeDialog.itemDialog(id ->
-                {
-                    Minecraft.getInstance().execute(() -> createItem(panel, id));
-                    resume.run();
-                });
-                break;
-            case "newCamera":
-                NativeDialog.textInput("新建相机", "相机名称：", "", name ->
-                {
-                    if (name != null && !name.isEmpty())
-                    {
-                        Minecraft.getInstance().execute(() -> createCamera(panel, name));
-                    }
-
-                    resume.run();
-                });
-                break;
-            case "newSequence":
-                NativeDialog.textInput("新建序列", "序列名称：", "", name ->
-                {
-                    if (name != null && !name.isEmpty())
-                    {
-                        Minecraft.getInstance().execute(() -> createSequence(panel, name));
-                    }
-
-                    resume.run();
-                });
-                break;
-            case "newParticle":
-                NativeDialog.textInput("新建粒子", "粒子名称：", "粒子", name ->
-                {
-                    if (name != null && !name.isEmpty())
-                    {
-                        Minecraft.getInstance().execute(() -> createParticle(panel, name));
-                    }
-
-                    resume.run();
-                });
-                break;
-            default:
-                resume.run();
-        }
-    }
 
     /** Pop a real OS equipment window for the selected actor replay. */
     private static void openEquipDialog(UIFilmPanel panel, int index)
@@ -5705,63 +5483,6 @@ public class EditorBridge implements IHtmlBridge
         pushSceneLight(scene);
     }
 
-    /** 把选中的生物(角色)模型作为可染色/缩放的额外模型转发到页面。 */
-    private static void pushWebglCreature(UIFilmPanel panel, int index)
-    {
-        if (index < 0)
-        {
-            MCEFUI.injectScript("window.BBS._extra=[];");
-            return;
-        }
-
-        Film film = panel.getData();
-        if (film == null || index >= film.replays.getList().size())
-        {
-            MCEFUI.injectScript("window.BBS._extra=[];");
-            return;
-        }
-
-        Replay r = film.replays.getList().get(index);
-        if (!(r.form.get() instanceof ModelForm mf))
-        {
-            MCEFUI.injectScript("window.BBS._extra=[];");
-            return;
-        }
-
-        ModelInstance instance = BBSModClient.getModels().getModel(mf.model.get());
-        if (instance == null || !(instance.model instanceof Model model))
-        {
-            MCEFUI.injectScript("window.BBS._extra=[];");
-            return;
-        }
-
-        JsonObject m = new JsonObject();
-        m.addProperty("kind", "creature");
-        m.addProperty("texture", textureDataUrl(mf.texture.get() == null ? instance.texture : mf.texture.get()));
-
-        JsonArray quads = new JsonArray();
-        for (ModelGroup group : model.getOrderedGroups())
-        {
-            if (!group.visible) continue;
-            for (ModelCube cube : group.cubes)
-            {
-                for (ModelQuad quad : cube.quads)
-                {
-                    for (ModelVertex vertex : quad.vertices)
-                    {
-                        quads.add(vertex.vertex.x);
-                        quads.add(vertex.vertex.y);
-                        quads.add(vertex.vertex.z);
-                        quads.add(vertex.uv.x);
-                        quads.add(vertex.uv.y);
-                    }
-                }
-            }
-        }
-        m.add("quads", quads);
-
-        MCEFUI.injectScript("window.BBS._extra=[];window.BBS.addModel && window.BBS.addModel(" + m + ");");
-    }
 
     /** 读取当前场景绑定的世界(Scene.background)地形，生成高度场地形网格推给页面。
      *  纯解析 .mca 区域文件 + 区块 NBT（1.18+ Anvil：sections[].block_states.palette/data），
@@ -7105,11 +6826,6 @@ public class EditorBridge implements IHtmlBridge
             mc.clearClientLevel(null);
         }
 
-        clearEnteringWorld();
-        owningPreviewWorld = false;
-        inWorld = false;
-        loadedPreviewWorldName = null;
-        endWorldSwitch();
 
         mc.execute(() -> UIScreen.open(dashboard));
     }

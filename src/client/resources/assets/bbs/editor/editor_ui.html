@@ -2792,7 +2792,7 @@ function renderLeashPanel(s){
   var el = document.getElementById('leashPanel');
   if(!el) return;
   var leash = (s && s.leash) || { tool:false, anchors:{a:{valid:false},b:{valid:false}}, links:[] };
-  if(!(leash.tool || (s && s.inWorld))){ el.classList.remove('show'); el.innerHTML=''; return; }
+  if(!leash.tool){ el.classList.remove('show'); el.innerHTML=''; return; }
   el.classList.add('show');
   if(!leash.tool){
     el.innerHTML = '<div class="lp-row"><b>'+S('leash.title')+'</b> <button onclick="send(\'leashTool\',{on:true})">'+S('leash.on')+'</button></div>';
