@@ -131,9 +131,80 @@ def scan_methods(target):
     print("\n共 %d 个（重写方法/框架回调已按黑白名单跳过；仍需人工确认为“写了没接线”还是真废弃）" % total)
 
 
+def strip_noise(src):
+    """剥掉注释和字符串字面量。
+
+    这一步是可达性分析能不能用的关键：注释里只要提到某个类名（甚至只是
+    解释"我把 Foo 删掉了"），朴素的文本匹配就会把 Foo 判成"可达"。本仓库
+    里就踩过：BBSModClient 的注释写着 TitleToolbarWidget，于是一整条已经
+    断掉的原生顶栏链被误判成活的。
+    """
+    src = re.sub(r"/\*.*?\*/", " ", src, flags=re.S)
+    src = re.sub(r"//[^\n]*", " ", src)
+    src = re.sub(r'"(?:\\.|[^"\\\n])*"', '""', src)
+    src = re.sub(r"'(?:\\.|[^'\\\n])*'", "''", src)
+    return src
+
+
+def scan_islands():
+    """从真正的入口做可达性分析，报告不可达的"孤岛"。
+
+    入口 = fabric.mod.json 的 entrypoint + 所有已注册 mixin。
+    DTO/数据类会被入口间接拉到；只有自成闭环、谁都不引用的文件才被判为孤岛。
+    """
+    import collections
+
+    java = collect(".java")
+    raw = {p: read(p) for p in java}
+    # 分析用"去注释 + 去 import 行"的正文：残留 import 同样会造成假可达
+    body = {}
+    for p, c in raw.items():
+        b = strip_noise(c)
+        b = re.sub(r"^\s*import[^\n]*$", " ", b, flags=re.M)
+        body[p] = b
+
+    by_class = collections.defaultdict(set)
+    for p, c in raw.items():
+        for m in re.finditer(r"\b(?:class|interface|enum|record)\s+(\w+)", c):
+            by_class[m.group(1)].add(p)
+
+    roots = set()
+    for p in collect("fabric.mod.json"):
+        try:
+            data = json.load(open(p, encoding="utf-8"))
+        except Exception:
+            continue
+        for group in (data.get("entrypoints") or {}).values():
+            for entry in group:
+                name = entry if isinstance(entry, str) else (entry.get("value") or "")
+                for piece in re.split(r"[,:\s]+", str(name)):
+                    piece = piece.strip()
+                    if piece:
+                        roots |= by_class.get(piece.split(".")[-1], set())
+    for name in registered_mixins():
+        roots |= by_class.get(name.split(".")[-1], set())
+
+    toks = {p: set(re.findall(r"[A-Za-z_$][A-Za-z0-9_$]*", b)) for p, b in body.items()}
+    reach, queue = set(roots), list(roots)
+    while queue:
+        for t in toks.get(queue.pop(), ()):
+            for nxt in by_class.get(t, ()):
+                if nxt not in reach:
+                    reach.add(nxt)
+                    queue.append(nxt)
+
+    dead = sorted((p for p in java if p not in reach), key=lambda p: -raw[p].count("\n"))
+    print("入口 %d 个；不可达文件 %d 个 / %d 行" % (len(roots), len(dead), sum(raw[p].count("\n") + 1 for p in dead)))
+    for p in dead:
+        print("  %5d  %s" % (raw[p].count("\n") + 1, os.path.relpath(p, ROOT).replace("\\", "/")))
+    print("\n注意：这里列的是无人引用的孤岛；被宿主间接引用、但已经没有 UI 入口的代码不在其中。")
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "--methods":
         scan_methods(args[1] if len(args) > 1 else None)
+    elif args and args[0] == "--islands":
+        scan_islands()
     else:
         scan_files()
