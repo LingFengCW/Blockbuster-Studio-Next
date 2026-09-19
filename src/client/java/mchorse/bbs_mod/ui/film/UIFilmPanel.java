@@ -114,7 +114,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
      * UIDataDashboardPanel<Film> auto "select film" popup. */
     private boolean openDirectToHtml = false;
 
-    public UIIcon duplicateFilm;
 
     /* Main editors */
     public UIClipsPanel cameraEditor;
@@ -161,288 +160,26 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         });
         this.runner.getContext().captureSnapshots();
 
-        this.recorder = new UIFilmRecorder(this);
-
-        this.main = new UIElement();
-        this.editArea = new UIElement();
-        this.preview = new UIFilmPreview(this);
-
-        this.draggableMain = new UIDraggable((context) ->
-        {
-            ValueEditorLayout layout = BBSSettings.editorLayoutSettings;
-
-            if (layout.isHorizontal())
-            {
-                layout.setMainSizeH(1F - (context.mouseY - this.editor.area.y) / (float) this.editor.area.h);
-                layout.setEditorSizeH(1F - (context.mouseX - this.editor.area.x) / (float) this.editor.area.w);
-            }
-            else
-            {
-                layout.setMainSizeV((context.mouseX - this.editor.area.x) / (float) this.editor.area.w);
-                layout.setEditorSizeV((context.mouseY - this.editor.area.y) / (float) this.editor.area.h);
-            }
-
-            this.setupEditorFlex(true);
-        });
-
-        this.draggableMain.reference(() ->
-        {
-            return BBSSettings.editorLayoutSettings.isHorizontal()
-                ? new Vector2i(this.editArea.area.x, this.editArea.area.ey())
-                : new Vector2i(this.editArea.area.x, this.editArea.area.y);
-        });
-        this.draggableMain.rendering((context) ->
-        {
-            int size = 5;
-
-            if (BBSSettings.editorLayoutSettings.isHorizontal())
-            {
-                int x = this.editArea.area.x + 3;
-                int y = this.editArea.area.ey() - 3;
-
-                context.batcher.box(x, y - size, x + 1, y, Colors.WHITE);
-                context.batcher.box(x, y - 1, x + size, y, Colors.WHITE);
-
-                x = this.editArea.area.x - 3;
-                y = this.editArea.area.ey() - 3;
-
-                context.batcher.box(x - 1, y - size, x, y, Colors.WHITE);
-                context.batcher.box(x - size, y - 1, x, y, Colors.WHITE);
-            }
-            else
-            {
-                int x = this.editArea.area.x + 3;
-                int y = this.editArea.area.y - 3;
-
-                context.batcher.box(x, y - size, x + 1, y, Colors.WHITE);
-                context.batcher.box(x, y - 1, x + size, y, Colors.WHITE);
-
-                x = this.editArea.area.x + 3;
-                y = this.editArea.area.y + 3;
-
-                context.batcher.box(x, y, x + 1, y + size, Colors.WHITE);
-                context.batcher.box(x, y, x + size, y + 1, Colors.WHITE);
-            }
-        });
-
-        /* Editors */
-        this.cameraEditor = new UIClipsPanel(this, BBSMod.getFactoryCameraClips()).target(this.editArea);
-        this.cameraEditor.full(this.main);
-
-        this.cameraEditor.clips.context((menu) ->
-        {
-            UIAudioRecorder.addOption(this, menu);
-        });
-
-        this.replayEditor = new UIReplaysEditor(this);
-        this.replayEditor.full(this.main).setVisible(false);
-        this.actionEditor = new UIClipsPanel(this, BBSMod.getFactoryActionClips()).target(this.editArea);
-        this.actionEditor.full(this.main).setVisible(false);
-
-        /* Icon bar buttons */
-        this.openHistory = new UIIcon(Icons.LIST, (b) ->
-        {
-            UIOverlay.addOverlay(this.getContext(), new UIUndoHistoryOverlay(this), 200, 0.6F);
-        });
-        this.openHistory.tooltip(UIKeys.FILM_OPEN_HISTORY, Direction.LEFT);
-        this.toggleHorizontal = new UIIcon(() -> BBSSettings.editorLayoutSettings.isHorizontal() ? Icons.EXCHANGE : Icons.CONVERT, (b) ->
-        {
-            BBSSettings.editorLayoutSettings.setHorizontal(!BBSSettings.editorLayoutSettings.isHorizontal());
-
-            this.setupEditorFlex(true);
-        });
-        this.toggleHorizontal.tooltip(UIKeys.FILM_TOGGLE_LAYOUT, Direction.LEFT);
-        this.openCameraEditor = new UIIcon(Icons.FRUSTUM, (b) -> this.showPanel(this.cameraEditor));
-        this.openCameraEditor.tooltip(UIKeys.FILM_OPEN_CAMERA_EDITOR, Direction.LEFT);
-        this.openReplayEditor = new UIIcon(Icons.SCENE, (b) -> this.showPanel(this.replayEditor));
-        this.openReplayEditor.tooltip(UIKeys.FILM_OPEN_REPLAY_EDITOR, Direction.LEFT);
-        this.openActionEditor = new UIIcon(Icons.ACTION, (b) -> this.showPanel(this.actionEditor));
-        this.openActionEditor.tooltip(UIKeys.FILM_OPEN_ACTION_EDITOR, Direction.LEFT);
-
-        /* Setup elements */
-        this.iconBar.add(this.openHistory, this.toggleHorizontal.marginTop(9), this.openCameraEditor.marginTop(9), this.openReplayEditor, this.openActionEditor);
-
-        this.editor.add(this.main, new UIRenderable(this::renderIcons));
-        this.main.add(this.cameraEditor, this.replayEditor, this.actionEditor, this.editArea, this.preview, this.draggableMain);
-        this.add(this.controller, new UIRenderable(this::renderDividers));
-        this.overlay.namesList.setFileIcon(Icons.FILM);
-
-        /* PR-style asset bin pinned to the left 25% of the editor. */
-        this.assetBin = new UIAssetBin(this);
-        this.assetBin.relative(this.editor).x(0).y(0).w(0.25F).h(1F);
-        this.editor.add(this.assetBin);
-
-        /* Right click on the editor's empty space: create scene/character
-         * or play with the replay guard. */
-        this.context(m ->
-        {
-            m.action(Icons.SCENE, UIKeys.ASSETS_NEW_SCENE, this::newScene);
-            m.action(Icons.PLAYER, UIKeys.ASSETS_NEW_CHARACTER, this::newCharacter);
-            m.action(Icons.PLAY, UIKeys.CAMERA_EDITOR_KEYS_EDITOR_PLAY_FILM, this::playWithGuard);
-        });
-
-        /* Register keybinds */
-        IKey modes = UIKeys.CAMERA_EDITOR_KEYS_MODES_TITLE;
+        /* Keybinds that survive the rewrite: cursor stepping, undo/redo,
+         * flight. Everything else used to drive native UI elements. */
         IKey editor = UIKeys.CAMERA_EDITOR_KEYS_EDITOR_TITLE;
-        IKey looping = UIKeys.CAMERA_EDITOR_KEYS_LOOPING_TITLE;
-        Supplier<Boolean> active = () -> !this.isFlying();
 
-        this.keys().register(Keys.PLAUSE, () -> this.preview.plause.clickItself()).active(active).category(editor);
-        this.keys().register(Keys.NEXT_CLIP, () -> this.setCursor(this.data.camera.findNextTick(this.getCursor()))).active(active).category(editor);
-        this.keys().register(Keys.PREV_CLIP, () -> this.setCursor(this.data.camera.findPreviousTick(this.getCursor()))).active(active).category(editor);
-        this.keys().register(Keys.NEXT, () -> this.setCursor(this.getCursor() + 1)).active(active).category(editor);
-        this.keys().register(Keys.PREV, () -> this.setCursor(this.getCursor() - 1)).active(active).category(editor);
+        this.keys().register(Keys.NEXT, () -> this.setCursor(this.getCursor() + 1)).category(editor);
+        this.keys().register(Keys.PREV, () -> this.setCursor(this.getCursor() - 1)).category(editor);
         this.keys().register(Keys.UNDO, this::undo).category(editor);
         this.keys().register(Keys.REDO, this::redo).category(editor);
-        this.keys().register(Keys.FLIGHT, this::toggleFlight).active(() -> this.data != null).category(modes);
-        this.keys().register(Keys.LOOPING, () ->
-        {
-            BBSSettings.editorLoop.set(!BBSSettings.editorLoop.get());
-            this.getContext().notifyInfo(UIKeys.CAMERA_EDITOR_KEYS_LOOPING_TOGGLE_NOTIFICATION);
-        }).active(active).category(looping);
-        this.keys().register(Keys.LOOPING_SET_MIN, () -> this.cameraEditor.clips.setLoopMin()).active(active).category(looping);
-        this.keys().register(Keys.LOOPING_SET_MAX, () -> this.cameraEditor.clips.setLoopMax()).active(active).category(looping);
-        this.keys().register(Keys.JUMP_FORWARD, () -> this.setCursor(this.getCursor() + BBSSettings.editorJump.get())).active(active).category(editor);
-        this.keys().register(Keys.JUMP_BACKWARD, () -> this.setCursor(this.getCursor() - BBSSettings.editorJump.get())).active(active).category(editor);
-        this.keys().register(Keys.FILM_CONTROLLER_CYCLE_EDITORS, () ->
-        {
-            this.showPanel(MathUtils.cycler(this.getPanelIndex() + (Window.isShiftPressed() ? -1 : 1), this.panels));
-            UIUtils.playClick();
-        }).category(editor);
-
-        this.openOverlay.context((menu) ->
-        {
-            if (this.data == null)
-            {
-                return;
-            }
-
-            menu.action(Icons.ARROW_RIGHT, UIKeys.FILM_MOVE_TITLE, () ->
-            {
-                UIFilmMoveOverlayPanel panel = new UIFilmMoveOverlayPanel((vector) ->
-                {
-                    int topLayer = this.data.camera.getTopLayer() + 1;
-                    int duration = this.data.camera.calculateDuration();
-                    double dx = vector.x;
-                    double dy = vector.y;
-                    double dz = vector.z;
-
-                    BaseValue.edit(this.data, (__) ->
-                    {
-                        TranslateClip clip = new TranslateClip();
-
-                        clip.layer.set(topLayer);
-                        clip.duration.set(duration);
-                        clip.translate.get().set(dx, dy, dz);
-                        __.camera.addClip(clip);
-
-                        for (Replay replay : __.replays.getList())
-                        {
-                            for (Keyframe<Double> keyframe : replay.keyframes.x.getKeyframes()) keyframe.setValue(keyframe.getValue() + dx);
-                            for (Keyframe<Double> keyframe : replay.keyframes.y.getKeyframes()) keyframe.setValue(keyframe.getValue() + dy);
-                            for (Keyframe<Double> keyframe : replay.keyframes.z.getKeyframes()) keyframe.setValue(keyframe.getValue() + dz);
-
-                            replay.actions.shift(dx, dy, dz);
-                        }
-                    });
-                });
-
-                UIOverlay.addOverlay(this.getContext(), panel, 200, 0.9F);
-            });
-
-            menu.action(Icons.TIME, UIKeys.FILM_INSERT_SPACE_TITLE, () ->
-            {
-                UINumberOverlayPanel panel = new UINumberOverlayPanel(UIKeys.FILM_INSERT_SPACE_TITLE, UIKeys.FILM_INSERT_SPACE_DESCRIPTION, (d) ->
-                {
-                    if (d.intValue() <= 0)
-                    {
-                        return;
-                    }
-
-                    for (Replay replay : this.data.replays.getList())
-                    {
-                        for (KeyframeChannel<?> channel : replay.keyframes.getChannels())
-                        {
-                            channel.insertSpace(this.getCursor(), d.intValue());
-                        }
-
-                        for (KeyframeChannel channel : replay.properties.properties.values())
-                        {
-                            channel.insertSpace(this.getCursor(), d.intValue());
-                        }
-                    }
-                });
-
-                panel.value.limit(1).integer().setValue(1D);
-
-                UIOverlay.addOverlay(this.getContext(), panel);
-            });
-
-            menu.action(Icons.LINE, UIKeys.FILM_REPLACE_INVENTORY, () ->
-            {
-                BaseValue.edit(this.getData().inventory, (inv) -> inv.fromPlayer(Minecraft.getInstance().player));
-            });
-
-            menu.action(Icons.GEAR, UIKeys.FILM_PLAYER_SETTINGS, () ->
-            {
-                UIOverlay.addOverlay(this.getContext(), new UIFilmPlayerSettingsOverlayPanel(this.data), 280, 0.8F);
-            });
-
-            menu.action(Icons.HELP, L10n.lang("bbs.ui.film.details.button"), () ->
-            {
-                UIOverlay.addOverlay(this.getContext(), new UIFilmDetailsOverlayPanel(this.data), 300, 260);
-            });
-        });
-
-        this.fill(null);
-
-        this.setupEditorFlex(false);
-        this.flightEditTime.mark();
-
-        this.panels.add(this.cameraEditor);
-        this.panels.add(this.replayEditor);
-        this.panels.add(this.actionEditor);
-
+        this.keys().register(Keys.FLIGHT, this::toggleFlight).active(() -> this.data != null);
 
         this.setUndoId("film_panel");
-        this.cameraEditor.setUndoId("camera_editor");
-        this.replayEditor.setUndoId("replay_editor");
-        this.actionEditor.setUndoId("action_editor");
 
-        UIElement element = new UIElement()
-        {
-            @Override
-            protected boolean subMouseScrolled(UIContext context)
-            {
-                if (Window.isCtrlPressed() && !UIFilmPanel.this.isFlying())
-                {
-                    int magnitude = Window.isShiftPressed() ? BBSSettings.editorJump.get() : 1;
-                    int newCursor = UIFilmPanel.this.getCursor() + (int) Math.copySign(magnitude, context.mouseWheel);
-
-                    UIFilmPanel.this.setCursor(newCursor);
-
-                    return true;
-                }
-
-                return super.subMouseScrolled(context);
-            }
-        };
-
-        this.add(element);
-
-        /* Shift the whole editor area down below the top bar. Simple pixel
-         * flex (panel width - 20px right icon bar) - no cross-resizer
-         * dependencies that could leave the area at 0. */
-        this.editor.resetFlex().relative(this).x(0).y(0).w(1F, -20).h(1F);
-
-        /* HTML (MCEF) editor overlay - full screen, replaces the entire
-         * native editor UI while visible (the HTML page background is
-         * opaque, except for the transparent viewport area that shows the
-         * world preview underneath). */
+        /* The MCEF editor overlay is the only thing this panel renders now.
+         * It covers the whole panel; the HTML page draws every control. */
         this.ultralightOverlay = new lingfeng.bbsnext.mcef.UIOverlay(this, new lingfeng.bbsnext.mcef.EditorBridge(this));
         this.ultralightOverlay.relative(this).x(0).y(0).w(1F).h(1F);
         this.ultralightOverlay.setVisible(false);
         this.add(this.ultralightOverlay);
+
+        this.flightEditTime.mark();
     }
 
     /** Prepare the panel to open a work straight into the HTML editor.
@@ -455,7 +192,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     {
         this.openDirectToHtml = true;
 
-        this.suppressFilmPicker();
 
         if (this.data == null)
         {
@@ -504,7 +240,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             this.data = this.placeholderRef;
         }
 
-        this.suppressFilmPicker();
 
         for (var child : this.getChildren())
         {
@@ -575,26 +310,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.ultralightOverlay.setVisible(false);
     }
 
-    /** 抑制基类 UIDataDashboardPanel 在首次 resize 时自动弹出的"选影片"面板。
-     *  openOverlay.clickItself() 经 addOverlay 把选择面板弹到 overlay 层，它不在
-     *  getChildren() 内，故 openHtmlEditor 的隐藏循环盖不到，必须在 resize 之前
-     *  把基类的 openedBefore 置真以跳过自动弹出。 */
-    private void suppressFilmPicker()
-    {
-        try
-        {
-            java.lang.reflect.Field f = mchorse.bbs_mod.ui.dashboard.panels.UIDataDashboardPanel.class.getDeclaredField("openedBefore");
-
-            f.setAccessible(true);
-            f.setBoolean(this, true);
-        }
-        catch (Exception ignored) {}
-
-        if (this.openOverlay != null)
-        {
-            this.openOverlay.setVisible(false);
-        }
-    }
 
     @Override
     public void resize()
@@ -603,34 +318,16 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
         if (suppress)
         {
-            this.suppressFilmPicker();
         }
 
         super.resize();
 
         if (suppress)
         {
-            this.suppressFilmPicker();
         }
     }
 
-    /** Toggle the HTML (MCEF) editor overlay. */
-    public void toggleUltralight()
-    {
-        if (this.ultralightOverlay != null && this.ultralightOverlay.isVisible())
-        {
-            this.closeHtmlEditor();
-        }
-        else
-        {
-            this.openHtmlEditor();
-        }
-    }
 
-    public boolean isUsingPlaceholderData()
-    {
-        return this.data == this.placeholderRef;
-    }
 
 
 
@@ -646,48 +343,8 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     /** Height of the bottom timeline dock (design doc 5: bottom timeline). */
     private static final int TIMELINE_H = 240;
 
-    private void setupEditorFlex(boolean resize)
-    {
-        this.main.resetFlex();
-        this.editArea.resetFlex();
-        this.preview.resetFlex();
-        this.draggableMain.resetFlex();
 
-        /* Fixed PR-style layout: left 25% asset bin (already anchored in
-         * the constructor), right 75% = preview viewport on top with the
-         * timeline docked at the bottom spanning the whole right side. */
-        this.main.relative(this.editor).x(0.25F).y(1F, -TIMELINE_H).w(0.75F).h(TIMELINE_H);
-        this.preview.relative(this.editor).x(0.25F).y(0).w(0.75F).h(1F, -TIMELINE_H);
-        this.editArea.relative(this.preview).x(1F).y(0).w(0).h(0);
-        this.draggableMain.hoverOnly().relative(this.main).x(0).y(-3).w(1F).h(6);
 
-        if (resize)
-        {
-            this.resize();
-            this.resize();
-        }
-    }
-
-    public void pickClip(Clip clip, UIClipsPanel panel)
-    {
-        if (panel == this.cameraEditor)
-        {
-            this.setFlight(false);
-        }
-    }
-
-    public int getPanelIndex()
-    {
-        for (int i = 0; i < this.panels.size(); i++)
-        {
-            if (this.panels.get(i).isVisible())
-            {
-                return i;
-            }
-        }
-
-        return -1;
-    }
 
     public void showPanel(int index)
     {
@@ -723,95 +380,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         return this.runner;
     }
 
-    @Override
-    protected UICRUDOverlayPanel createOverlayPanel()
-    {
-        UICRUDOverlayPanel crudPanel = super.createOverlayPanel();
 
-        this.duplicateFilm = new UIIcon(Icons.SCENE, (b) ->
-        {
-            UIPromptOverlayPanel panel = new UIPromptOverlayPanel(
-                UIKeys.GENERAL_DUPE,
-                UIKeys.PANELS_MODALS_DUPE,
-                (str) -> this.dupeData(crudPanel.namesList.getPath(str).toString())
-            );
-
-            panel.text.setText(crudPanel.namesList.getCurrentFirst().getLast());
-            panel.text.filename();
-
-            UIOverlay.addOverlay(this.getContext(), panel);
-        });
-
-        crudPanel.icons.add(this.duplicateFilm);
-
-        return crudPanel;
-    }
-
-    private void dupeData(String name)
-    {
-        if (this.getData() != null && !this.overlay.namesList.hasInHierarchy(name))
-        {
-            this.save();
-            this.overlay.namesList.addFile(name);
-
-            Film data = new Film();
-            Position position = new Position();
-            IdleClip idle = new IdleClip();
-            int tick = this.getCursor();
-
-            position.set(this.getCamera());
-            idle.duration.set(BBSSettings.getDefaultDuration());
-            idle.position.set(position);
-            data.camera.addClip(idle);
-            data.setId(name);
-
-            for (Replay replay : this.data.replays.getList())
-            {
-                Replay copy = new Replay(replay.getId());
-
-                copy.form.set(FormUtils.copy(replay.form.get()));
-
-                for (KeyframeChannel<?> channel : replay.keyframes.getChannels())
-                {
-                    if (!channel.isEmpty())
-                    {
-                        KeyframeChannel newChannel = (KeyframeChannel) copy.keyframes.get(channel.getId());
-
-                        newChannel.insert(0, channel.interpolate(tick));
-                    }
-                }
-
-                for (Map.Entry<String, KeyframeChannel> entry : replay.properties.properties.entrySet())
-                {
-                    KeyframeChannel channel = entry.getValue();
-
-                    if (channel.isEmpty())
-                    {
-                        continue;
-                    }
-
-                    KeyframeChannel newChannel = new KeyframeChannel(channel.getId(), channel.getFactory());
-                    KeyframeSegment segment = channel.find(tick);
-
-                    if (segment != null)
-                    {
-                        newChannel.insert(0, segment.createInterpolated());
-                    }
-
-                    if (!newChannel.isEmpty())
-                    {
-                        copy.properties.properties.put(newChannel.getId(), newChannel);
-                        copy.properties.add(newChannel);
-                    }
-                }
-
-                data.replays.add(copy);
-            }
-
-            this.fill(data);
-            this.save();
-        }
-    }
 
     @Override
     public void open()
@@ -888,7 +457,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     {
         if (this.openDirectToHtml)
         {
-            this.suppressFilmPicker();
 
             if (this.data == null)
             {
@@ -1053,7 +621,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.openCameraEditor.setEnabled(data != null);
         this.openReplayEditor.setEnabled(data != null);
         this.openActionEditor.setEnabled(data != null);
-        this.duplicateFilm.setEnabled(data != null);
 
         this.actionEditor.setClips(null);
         this.runner.setWork(data == null ? null : data.camera);
@@ -1335,29 +902,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         }
     }
 
-    /**
-     * Draw icons for indicating different active states (like syncing
-     * or flight mode)
-     */
-    private void renderIcons(UIContext context)
-    {
-        int x = this.iconBar.area.ex() - 18;
-        int y = this.iconBar.area.ey() - 18;
 
-        if (BBSSettings.editorLoop.get())
-        {
-            context.batcher.icon(Icons.REFRESH, x, y);
-        }
-    }
-
-    private void renderDividers(UIContext context)
-    {
-        Area a1 = this.openHistory.area;
-        Area a2 = this.toggleHorizontal.area;
-
-        context.batcher.box(a1.x + 3, a1.ey() + 4, a1.ex() - 3, a1.ey() + 5, 0x22ffffff);
-        context.batcher.box(a2.x + 3, a2.ey() + 4, a2.ex() - 3, a2.ey() + 5, 0x22ffffff);
-    }
 
     @Override
     public void startRenderFrame(float tickDelta)
@@ -1550,7 +1095,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     {
         super.collectUndoData(data);
 
-        data.putInt("panel", this.getPanelIndex());
         data.putInt("tick", this.getCursor());
     }
 
@@ -1664,13 +1208,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         return new MobForm();
     }
 
-    private void playWithGuard()
-    {
-        if (this.checkReplaysReady())
-        {
-            this.togglePlayback();
-        }
-    }
 
     /**
      * Open a scene in the editor: make it current, load its film payload

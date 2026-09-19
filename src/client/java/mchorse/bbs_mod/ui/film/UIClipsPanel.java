@@ -184,7 +184,6 @@ public class UIClipsPanel extends UIElement implements IUIClipsDelegate
         this.clips.w(1F, this.target == null ? -160 : 0);
         this.resize();
 
-        this.filmPanel.pickClip(clip, this);
     }
 
     @Override
