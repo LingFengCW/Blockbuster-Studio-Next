@@ -130,7 +130,17 @@ public class UIScreen extends Screen implements IFileDropListener
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean inside)
     {
-        if (lingfeng.bbsnext.mcef.MCEFUI.onMouseClicked(this.menu, event, inside))
+        /* `inside` means "the click landed inside this screen" - it is NOT a
+         * double-click flag. It used to be handed to MCEF as its `doubled`
+         * argument (MCEFUI.onMouseClicked -> CefBrowser.onMouseClicked, which
+         * forwards it to CEF as the click count), so every single click was
+         * reported to Chromium as the SECOND click of a double click. CEF then
+         * stopped delivering plain `click` events, which silently killed every
+         * onclick handler in the HTML page: the context menu still opened
+         * (contextmenu has its own path) but nothing inside it could ever be
+         * triggered. Chromium synthesises `dblclick` from two real clicks by
+         * itself, so forwarding `false` is the correct behaviour here. */
+        if (lingfeng.bbsnext.mcef.MCEFUI.onMouseClicked(this.menu, event, false))
         {
             return true;
         }

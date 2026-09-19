@@ -1758,6 +1758,28 @@ var preFocusLeftW = null;   /* B4: width to restore after unfocusing a character
 
 function send(a, p){ p = p || {}; p.a = a; console.log('BBS_ACTION:' + JSON.stringify(p)); if(window.__sbSaveFlash) window.__sbSaveFlash(); }
 
+/* ----- 诊断：把「点击落在哪个菜单元素」和「页面内 JS 异常」上报到 Java 日志 -----
+   目的是让"点了没反应"能一眼定性：菜单点击若一条都没上来，说明 CEF 根本没投递
+   click 事件（输入层问题）；若上来了但没动作，说明是页面/后端逻辑问题。
+   只记录右键菜单内的点击，避免拖拽/播放等高频点击刷屏。 */
+window.addEventListener('error', function(e){
+  try{ send('__jsError', { msg:String((e && e.message) || ''), file:String((e && e.filename) || ''), line:(e && e.lineno) || 0 }); }catch(_){}
+});
+window.addEventListener('unhandledrejection', function(e){
+  try{ send('__jsError', { msg:'unhandledrejection: ' + String(e && e.reason), file:'', line:0 }); }catch(_){}
+});
+document.addEventListener('click', function(e){
+  try{
+    var t = e.target || {};
+    var inMenu = !!(t.closest && t.closest('.context-menu, .menu-dropdown'));
+    if(!inMenu) return;
+    var sel = t.id ? ('#' + t.id)
+      : ((t.getAttribute && t.getAttribute('data-a')) ? ('[data-a=' + t.getAttribute('data-a') + ']')
+      : ('.' + String(t.className || '').split(' ')[0]));
+    send('__click', { tag:(t.tagName || '?'), sel:sel });
+  }catch(_){}
+}, true);
+
 /* ----- state-injected i18n -----
    Labels come from window.bbsState.strings (built by EditorStrings on the Java
    side and pushed with the state). S(k) returns the translated string, or the
