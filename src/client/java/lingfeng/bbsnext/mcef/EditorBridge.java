@@ -573,6 +573,11 @@ public class EditorBridge implements IHtmlBridge
         root.addProperty("lang", currentLang);
         root.add("strings", EditorStrings.stringsFor(currentLang));
 
+        /* UI prefs that must outlive a CEF cache wipe (see UiPrefs): the
+         * onboarding tour is remembered here, not in localStorage, so
+         * "shown exactly once" stays true across cache wipes. */
+        root.addProperty("tourSeen", UiPrefs.get().tourSeen);
+
         /* Editor-language picker: hand the page the full list of supported
          * languages (display label + code) so it can render an in-editor
          * switcher instead of forcing the user into the native settings. */
@@ -1958,6 +1963,20 @@ public class EditorBridge implements IHtmlBridge
             case "webglRequestEnv":
                 pushWebglEnv(panel);
                 break;
+            case "tourDone":
+            {
+                /* Only sent once the tour has genuinely been displayed. */
+                UiPrefs prefs = UiPrefs.get();
+
+                if (!prefs.tourSeen)
+                {
+                    prefs.tourSeen = true;
+                    prefs.save();
+                    BBSMod.LOGGER.info("[EditorBridge] onboarding tour shown once - remembering it");
+                }
+
+                break;
+            }
             case "webglSetEnv":
                 WEBGL_LAST_ENV = req.deepCopy();
                 break;

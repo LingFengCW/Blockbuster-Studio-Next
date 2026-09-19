@@ -2861,7 +2861,10 @@ function renderAll(){
   if(!window.__bbsReady){ window.__bbsReady = true; showTrialWarning(); var boot = document.getElementById('bbsBoot'); if(boot){ boot.classList.add('hide'); setTimeout(function(){ if(boot.parentNode) boot.parentNode.removeChild(boot); }, 220); } }
   /* 首次进入自动跑一次新手引导（localStorage 记忆，仅一次） */
   /* 首次进入自动跑一次新手引导（localStorage 记忆，仅一次；coachMask 已 pointer-events:none 不再吞点击） */
-  if(!localStorage.getItem('bbs_tour_seen')){ try{ localStorage.setItem('bbs_tour_seen','1'); }catch(e){} setTimeout(startTour, 800); }
+  /* 首次进入自动跑一次新手引导。"已看过"记在 Java 侧（bbs/ui.json）而不是 localStorage：
+     清 CEF 缓存会把 localStorage 一并清掉，那会让它每次都弹；而"先写标记再弹"又会在
+     弹出失败（例如某步 selector 失效）时白白耗掉这一次机会。 */
+  if(!s.tourSeen && !window.__bbsTourScheduled){ window.__bbsTourScheduled = true; setTimeout(startTour, 900); }
   /* Task #19: 工具栏模式从状态重放（整页重建后保持），与 window.bbsSetToolbarMode 即时切换一致。 */
   window.__toolbarMode = !!(s && s.toolbarMode);
   document.body.classList.toggle('tb-mode', window.__toolbarMode);
@@ -4025,7 +4028,12 @@ var __tourSteps = [
 var __tourIdx = 0;
 var __tourActive = false;
 
-function startTour(){ __tourIdx = 0; __tourActive = true; __showCoach(0); }
+function startTour(){
+  __tourIdx = 0; __tourActive = true; __showCoach(0);
+  /* 只有引导确实显示出来了（__showCoach 没把 __tourActive 关掉）才回写"已看过" */
+  if(__tourActive){ try{ send('tourDone'); }catch(e){} }
+  try{ send('__tour', { phase:'start', active:__tourActive }); }catch(e){}
+}
 
 function __showCoach(i){
   var steps = __tourSteps;
@@ -4064,6 +4072,7 @@ function __showCoach(i){
 }
 
 function endTour(){
+  try{ send('__tour', { phase:'end', idx:__tourIdx }); }catch(e){}
   __tourActive = false;
   var card = document.getElementById('coachCard');
   var ring = document.getElementById('coachRing');
