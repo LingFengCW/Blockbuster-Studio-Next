@@ -260,11 +260,6 @@ public class EditorBridge implements IHtmlBridge
         return vpValid && vpW > 0 && vpH > 0 ? new int[]{vpX, vpY, vpW, vpH} : null;
     }
 
-    /** True when the preview viewport is currently on screen and usable. */
-    public static boolean hasPreviewRect()
-    {
-        return vpValid && vpW > 0 && vpH > 0;
-    }
     /** Stable replay id backing {@code actionEditorReplay} so undo/redo and
      *  deletions keep the action editor pinned to the right replay. */
     private static String actionEditorReplayId = null;
@@ -380,11 +375,6 @@ public class EditorBridge implements IHtmlBridge
      *  presented as a working one. */
     private static volatile String previewError = "";
 
-    /** Set the preview error state (empty string clears it). */
-    private static void setPreviewError(String message)
-    {
-        previewError = message == null ? "" : message;
-    }
 
     /** Known mods that conflict with BBS-Next (MCEF browser overlay + Sodium/Iris
      *  Vulkan renderer). Surfaced as a one-time startup warning (warnKnownConflicts)
@@ -2936,18 +2926,6 @@ public class EditorBridge implements IHtmlBridge
     private static volatile long enteringWorldUntil = 0L;
     private static final long ENTERING_WORLD_TIMEOUT_MS = 15000L;
 
-    private static void markEnteringWorld()
-    {
-        enteringWorldUntil = System.currentTimeMillis() + ENTERING_WORLD_TIMEOUT_MS;
-
-        /* D5: drive the web-side #worldLoad spinner through the clean
-         * injection point window.bbsSetWorldLoading(on) (defined in
-         * editor_ui.html). It sets window._sceneWorldEntering AND toggles the
-         * element, so Java only ever calls this one hook. The reopened editor
-         * also re-pushes state.worldLoading each tick, so the spinner is driven
-         * from two independent channels and never gets stuck. */
-        MCEFUI.injectScript("window.bbsSetWorldLoading(true);");
-    }
 
     private static void clearEnteringWorld()
     {
@@ -2982,69 +2960,6 @@ public class EditorBridge implements IHtmlBridge
         return owningPreviewWorld && MCEFUI.isReady();
     }
 
-    /**
-     * Re-open the dashboard (and the currently-edited film panel) as the active
-     * screen so the HTML editor overlay stays visible after {@code openWorld()}
-     * swapped the screen away from the dashboard. The dashboard renders as a
-     * transparent overlay above the live world, so the game keeps rendering in
-     * the background while the editor UI is usable.
-     */
-    private static void reopenEditorUi()
-    {
-        Minecraft mc = Minecraft.getInstance();
-
-        /* Silence ambient background music while the editor overlay is up. */
-        stopBackgroundMusic();
-        warnKnownConflicts();
-
-        try
-        {
-            UIDashboard dashboard = BBSModClient.getDashboard();
-            UIFilmPanel panel = dashboard.getPanel(UIFilmPanel.class);
-
-            /* 重开时恢复影片编辑器面板（而非默认项目面板），并标记 returnToEditor
-             * 让 onOpen 据此 setPanel(filmPanel)，修复"进/出世界后编辑器不回来"。 */
-            dashboard.setReturnToEditor(true);
-
-            if (panel != null && panel.getData() != null)
-            {
-                dashboard.setPanel(panel);
-            }
-
-            /* Defer one tick: openWorld's completion callback fires while MC is
-             * still settling its own in-game screen, so opening the dashboard
-             * immediately can be overridden by MC's screen transition. Running
-             * it on the next client tick guarantees the editor overlay wins. */
-            mc.execute(() ->
-            {
-                UIScreen.open(dashboard);
-
-                /* openWorld 把 dashboard 的 screen 顶掉时，UIScreen.removed() 触发
-                 * UIDashboard.onClose() -> panels.close() -> UIFilmPanel 关闭逻辑里
-                 * closeHtmlEditor() -> ultralightOverlay.setVisible(false) ->
-                 * MCEFUI.close()，把编辑器浏览器销毁了。而 UIDashboard.onOpen 并不
-                 * 重新打开它，所以若不在这里补一句，进/出预览世界后编辑器 UI 会永久
-                 * 消失（连"退出预览世界"按钮都看不到）。openHtmlEditor 是幂等的，
-                 * overlay 已显示时直接 no-op，这里调用安全。 */
-                if (panel != null)
-                {
-                    panel.setKeepBrowserAlive(false);
-                    panel.openHtmlEditor();
-                }
-
-                /* B3: the reopened editor reuses the existing MCEF instance
-                 * (the page is NOT reloaded), so window.bbsState is never
-                 * refreshed automatically. Without this, owningPreviewWorld /
-                 * inWorld stay stale and the "退出预览世界" button never appears
-                 * after entering / leaving a preview or scene world. */
-                refreshHtml();
-            });
-        }
-        catch (Throwable t)
-        {
-            BBSMod.LOGGER.error("[EditorBridge] reopenEditorUi failed", t);
-        }
-    }
 
     /** Stop MC's ambient/menu background music. The editor is a rendering surface
      *  for the preview world, not a thing the user "plays", so we silence music
@@ -3112,18 +3027,6 @@ public class EditorBridge implements IHtmlBridge
         return "Blockbuster Studio Next — " + projectName + (dirty ? " • 未保存" : " • 已保存");
     }
 
-    private static boolean beginWorldSwitch()
-    {
-        long now = System.currentTimeMillis();
-
-        if (now < worldSwitchUntil)
-        {
-            return false;
-        }
-
-        worldSwitchUntil = now + WORLD_SWITCH_TIMEOUT_MS;
-        return true;
-    }
 
     private static void endWorldSwitch()
     {
@@ -3138,31 +3041,6 @@ public class EditorBridge implements IHtmlBridge
         return System.currentTimeMillis() < worldSwitchUntil;
     }
 
-    /** Name of the world currently loaded as far as the editor is concerned.
-     *  Falls back to the level's own display name so a world the user opened
-     *  outside the editor is still recognised as "some world, not the target". */
-    private static String resolveLoadedWorldName(Minecraft mc)
-    {
-        if (loadedPreviewWorldName != null && !loadedPreviewWorldName.isEmpty())
-        {
-            return loadedPreviewWorldName;
-        }
-
-        if (mc.level == null)
-        {
-            return "";
-        }
-
-        try
-        {
-            String name = mc.getSingleplayerServer() == null ? "" : mc.getSingleplayerServer().getWorldData().getLevelSettings().levelName();
-            return name == null ? "" : name;
-        }
-        catch (Throwable t)
-        {
-            return "";
-        }
-    }
 
     private static void enterSceneWorld(UIFilmPanel panel)
     {
@@ -3173,16 +3051,6 @@ public class EditorBridge implements IHtmlBridge
         enterSceneWorldNamed(panel, world);
     }
 
-    /**
-     * 公开入口：编辑器打开（或场景菜单选完场景）后，若当前场景绑定了世界，自动静默进世界预览。
-     * 复用 {@link #enterSceneWorld(UIFilmPanel)}；background 为空则 no-op，不会误进世界、也不会卡死。
-     * 用于修复「编辑器默认选中了场景却不自动进世界」——此前只有 HTML 的 openScene 动作走了这条路，
-     * 而 dashboard 菜单 / 编辑器打开路径（UISceneMenu.openScene）只选中场景、不进世界。
-     */
-    /* 进世界逻辑已删除（泠沨铁律：编辑器永不进世界，预览完全由网页 WebGL 渲染）。 */
-    public static void enterCurrentSceneWorld()
-    {
-    }
 
     /** 核心：进入指定名称的绑定世界预览。 {@link #enterSceneWorld(UIFilmPanel)} 从"当前场景"
      *  推导 world；序列自动进预览（Task #18）则直接传入解析出的场景世界名，二者共用此实现。 */
@@ -3191,57 +3059,6 @@ public class EditorBridge implements IHtmlBridge
     {
     }
 
-    /**
-     * Copy a singleplayer save folder {@code srcName} into the reserved preview
-     * world {@code dstName}, deleting any previous copy first. Skips the copy
-     * (returns true, reusing the existing dst) when the source's level.dat is not
-     * newer than the destination's, so re-entering the same scene is instant.
-     * Returns false only if the source is missing or the copy threw.
-     */
-    private static boolean copyWorldIfChanged(String srcName, String dstName)
-    {
-        try
-        {
-            LevelStorageSource source = Minecraft.getInstance().getLevelSource();
-            Path base = source.getBaseDir();
-            Path src = base.resolve(srcName);
-            Path dst = base.resolve(dstName);
-
-            if (!Files.exists(src))
-            {
-                BBSMod.LOGGER.warn("[EditorBridge] copyWorldIfChanged: source world '{}' does not exist - cannot build preview", srcName);
-                return false;
-            }
-
-            Path srcLevel = src.resolve("level.dat");
-            Path dstLevel = dst.resolve("level.dat");
-
-            if (Files.exists(dst) && Files.exists(srcLevel) && Files.exists(dstLevel))
-            {
-                long srcMod = Files.getLastModifiedTime(srcLevel).toMillis();
-                long dstMod = Files.getLastModifiedTime(dstLevel).toMillis();
-
-                if (srcMod <= dstMod)
-                {
-                    /* Source unchanged since last copy: reuse the existing preview. */
-                    return true;
-                }
-            }
-
-            if (Files.exists(dst))
-            {
-                deleteRecursive(dst);
-            }
-
-            copyRecursive(src, dst);
-            return true;
-        }
-        catch (Throwable t)
-        {
-            BBSMod.LOGGER.error("[EditorBridge] copyWorldIfChanged: failed to copy '{}' -> '{}'", srcName, dstName, t);
-            return false;
-        }
-    }
 
     private static void deleteRecursive(Path path) throws IOException
     {
@@ -3300,131 +3117,6 @@ public class EditorBridge implements IHtmlBridge
         });
     }
 
-    /**
-     * Instantiate the current film's replays as client-side ActorEntity
-     * instances in the freshly opened world, then publish the
-     * replayId -> entityId mapping so BaseFilmController.updateEntities() can
-     * drive them every frame via applyClientActions(). This is the client-only
-     * preview path (no server ActionPlayer / ClientNetwork replay packet);
-     * it mirrors ActionPlayer.updateReplayEntities() spawn logic but runs on
-     * the client Level directly.
-     */
-    /**
-     * Instantiate the current film's replays as {@link ActorEntity} instances and
-     * publish the replayId -&gt; entityId mapping so {@link BaseFilmController} can
-     * drive them every frame. D1: in singleplayer the actors are spawned into the
-     * {@link ServerLevel} (not the client {@code ClientLevel}) so vanilla
-     * {@link Leashable#tickLeash(ServerLevel, net.minecraft.world.entity.Entity)}
-     * actually runs and the rope gets real pull / snap / knot physics. The client
-     * {@code ClientLevel} is used as a fallback when no integrated server exists
-     * (no leash ticking possible there, but the preview still opens).
-     */
-    private static void spawnReplayActors(UIFilmPanel panel)
-    {
-        if (panel == null)
-        {
-            return;
-        }
-
-        Minecraft mc = Minecraft.getInstance();
-        Film film = panel.getData();
-
-        if (mc.level == null || film == null)
-        {
-            return;
-        }
-
-        String filmId = film.getId();
-        ServerLevel serverLevel = previewServerLevel();
-        final IntegratedServer server = mc.getSingleplayerServer();
-
-        /* Clean up previously spawned actors for this film before adding new ones,
-           so re-entering the world does not leak orphan entities. When the actors
-           live on the server level we must discard them there (a client-only
-           removeEntity would desync and orphan the server entity). */
-        Map<String, Integer> oldMap = BBSModClient.getFilms().actors.get(filmId);
-
-        if (oldMap != null)
-        {
-            if (serverLevel != null && server != null)
-            {
-                server.submit(() -> discardFrom(oldMap, serverLevel));
-            }
-            else
-            {
-                discardFrom(oldMap, mc.level);
-            }
-        }
-
-        final Map<String, Integer> map = new HashMap<>();
-
-        Runnable build = () ->
-        {
-            Level level = serverLevel != null ? serverLevel : mc.level;
-            List<Replay> list = film.replays.getList();
-
-            for (int i = 0; i < list.size(); i++)
-            {
-                Replay replay = list.get(i);
-                boolean isActor = replay.actor.get() || replay.fp.get();
-
-                if (!isActor || !replay.enabled.get())
-                {
-                    continue;
-                }
-
-                ActorEntity actor = new ActorEntity(BBSMod.ACTOR_ENTITY, level);
-
-                Form f = replay.form.get();
-
-                if (f != null)
-                {
-                    actor.setForm(FormUtils.copy(f));
-                }
-
-                actor.setPos(replay.keyframes.x.sample(0), replay.keyframes.y.sample(0), replay.keyframes.z.sample(0));
-                level.addFreshEntity(actor);
-                map.put(replay.getId(), actor.getId());
-            }
-
-            replayLeashRelationships(filmId, map, level);
-        };
-
-        try
-        {
-            if (serverLevel != null && server != null)
-            {
-                server.submit(build).join();
-            }
-            else
-            {
-                build.run();
-            }
-        }
-        catch (Throwable t)
-        {
-            BBSMod.LOGGER.error("[EditorBridge] spawnReplayActors failed", t);
-
-            try
-            {
-                build.run();
-            }
-            catch (Throwable t2)
-            {
-                BBSMod.LOGGER.error("[EditorBridge] spawnReplayActors client fallback failed", t2);
-            }
-        }
-
-        BBSModClient.getFilms().updateActors(filmId, map);
-        panel.updateActors(filmId, map);
-
-        if (panel.getController() != null)
-        {
-            panel.getController().createEntities();
-        }
-
-        refreshLeashBones(filmId);
-    }
 
     /* 进世界逻辑已删除（泠沨铁律：编辑器永不进/退世界，预览完全由网页 WebGL 渲染）。 */
     public static void exitPreviewWorld()
@@ -3935,74 +3627,7 @@ public class EditorBridge implements IHtmlBridge
         refreshHtml();
     }
 
-    /** Toggle in-world path recording for the camera at the given index. */
-    private static void recordCamera(UIFilmPanel panel, int index)
-    {
-        Film film = panel.getData();
 
-        if (film == null || index < 0 || index >= film.camera.get().size())
-        {
-            return;
-        }
-
-        Clip c = film.camera.get().get(index);
-
-        if (!isBaseCameraType(c))
-        {
-            return;
-        }
-
-        PathClip path;
-
-        if (c instanceof PathClip)
-        {
-            path = (PathClip) c;
-        }
-        else
-        {
-            path = new PathClip();
-            path.tick.set(c.tick.get());
-            path.layer.set(c.layer.get());
-            path.duration.set(c.duration.get());
-            path.title.set(c.title.get());
-            path.enabled.set(c.enabled.get());
-
-            final Clip old = c;
-
-            BaseValue.edit(film, f ->
-            {
-                int i = f.camera.get().indexOf(old);
-
-                if (i >= 0)
-                {
-                    f.camera.get().remove(i);
-                    f.camera.get().add(i, path);
-                }
-            });
-        }
-
-        CameraPathRecorder.toggle(path, panel);
-    }
-
-    /** Phase C: 把该角色设为当前，进入世界录制走位（写回该角色 keyframes）。
-     *  走完后按 右 Alt（record_replay 键位）结束并写回。 */
-    private static void recordCharacter(UIFilmPanel panel, int index)
-    {
-        Minecraft.getInstance().execute(() ->
-        {
-            Film film = panel.getData();
-
-            if (film == null || index < 0 || index >= film.replays.getList().size())
-            {
-                return;
-            }
-
-            Replay replay = film.replays.getList().get(index);
-
-            panel.replayEditor.setReplay(replay);
-            panel.getController().startRecording(List.of("outside"));
-        });
-    }
 
     /** Phase D: 把该角色已录制的走位轨迹打包成可复用动作（RecordedPathActionClip），
      *  加入该角色的动作列表，可拖入时间轴。 */
