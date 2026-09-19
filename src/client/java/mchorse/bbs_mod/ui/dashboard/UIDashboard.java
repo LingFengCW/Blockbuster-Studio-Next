@@ -11,7 +11,6 @@ import mchorse.bbs_mod.events.register.RegisterDashboardPanelsEvent;
 import mchorse.bbs_mod.graphics.window.Window;
 import mchorse.bbs_mod.l10n.keys.IKey;
 import mchorse.bbs_mod.resources.Link;
-import mchorse.bbs_mod.settings.ui.UISettingsOverlayPanel;
 import mchorse.bbs_mod.ui.Keys;
 import mchorse.bbs_mod.ui.UIKeys;
 import mchorse.bbs_mod.ui.dashboard.panels.IFlightSupported;
@@ -55,7 +54,6 @@ public class UIDashboard extends UIBaseMenu
     public final OrbitCamera orbit = this.orbitUI.orbit;
     public final OrbitCameraController camera = new OrbitCameraController(this.orbit, 5);
 
-    private UISettingsOverlayPanel settingsPanel;
     private CameraType lastCameraType = CameraType.FIRST_PERSON;
 
     private UIChalkboard chalkboard;
@@ -90,13 +88,6 @@ public class UIDashboard extends UIBaseMenu
 
         this.main.add(this.panels);
 
-        this.settingsPanel = new UISettingsOverlayPanel();
-
-        this.settings = new UIIcon(Icons.SETTINGS, (b) ->
-        {
-            UIOverlay.addOverlayRight(this.context, this.settingsPanel, 240);
-        });
-        this.settings.tooltip(UIKeys.CONFIG_TITLE, Direction.TOP);
         this.chalkboard = new UIChalkboard();
         this.chalkboard.full(this.getRoot());
 
