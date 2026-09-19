@@ -137,9 +137,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private UIFilmUndoHandler undoHandler;
 
     /* PR-style top bar (design doc 5 / 11): title bar + main menu bar. */
-    private UIElement titleBar;
-    private UIElement menuBar;
-    private final List<UIButton> menuButtons = new ArrayList<>();
     private int savedUndoIndex = -1;
 
     public final Matrix4f lastView = new Matrix4f();
@@ -148,7 +145,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
     private Timer flightEditTime = new Timer(100);
 
     private List<UIElement> panels = new ArrayList<>();
-    private UIElement secretPlay;
 
     private boolean newFilm;
 
@@ -407,8 +403,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.panels.add(this.replayEditor);
         this.panels.add(this.actionEditor);
 
-        this.secretPlay = new UIElement();
-        this.secretPlay.keys().register(Keys.PLAUSE, () -> this.preview.plause.clickItself()).active(() -> !this.isFlying() && !this.canBeSeen() && this.data != null).category(editor);
 
         this.setUndoId("film_panel");
         this.cameraEditor.setUndoId("camera_editor");
@@ -436,13 +430,10 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
 
         this.add(element);
 
-        /* PR-style top bar: title bar (with dirty *) + main menu bar. */
-        this.setupTopBar();
-
         /* Shift the whole editor area down below the top bar. Simple pixel
          * flex (panel width - 20px right icon bar) - no cross-resizer
          * dependencies that could leave the area at 0. */
-        this.editor.resetFlex().relative(this).x(0).y(80).w(1F, -20).h(1F, -80);
+        this.editor.resetFlex().relative(this).x(0).y(0).w(1F, -20).h(1F);
 
         /* HTML (MCEF) editor overlay - full screen, replaces the entire
          * native editor UI while visible (the HTML page background is
@@ -641,61 +632,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         return this.data == this.placeholderRef;
     }
 
-    /* ======== PR-style top bar: title bar + main menu bar ======== */
 
-    private void setupTopBar()
-    {
-        /* ---- Title bar (project name - *work name) ---- */
-        this.titleBar = new UIElement();
-        this.titleBar.relative(this).x(0).y(22).w(1F, -20).h(30);
-
-        this.titleBar.add(new UIRenderable(this::renderTitleBar));
-
-        /* ---- Main menu bar (file / edit / view / ... ) ---- */
-        this.menuBar = new UIElement();
-        this.menuBar.relative(this).x(0).y(52).w(1F, -20).h(28);
-
-        this.menuBar.add(new UIRenderable((context) ->
-        {
-            context.batcher.box(0, 0, this.menuBar.area.w, this.menuBar.area.h, Colors.A75);
-        }));
-
-        String[] menus = { "文件", "编辑", "视图", "轨道", "关键帧", "录制", "渲染", "窗口", "设置" };
-        int x = 0;
-
-        for (String name : menus)
-        {
-            UIButton btn = new UIButton(IKey.raw(name), (b) -> this.openMenu(b));
-
-            btn.relative(this.menuBar).x(x).y(0).w(64).h(28);
-            btn.textColor(Colors.LIGHTER_GRAY, true);
-            this.menuBar.add(btn);
-            this.menuButtons.add(btn);
-            x += 64;
-        }
-
-        this.add(this.titleBar, this.menuBar);
-    }
-
-    private void renderTitleBar(UIContext context)
-    {
-        int w = this.titleBar.area.w;
-
-        context.batcher.box(0, 0, w, this.titleBar.area.h, Colors.CONTROL_BAR);
-
-        String projectName = "未命名工程";
-        mchorse.bbs_mod.projects.ProjectManager projects = mchorse.bbs_mod.projects.ProjectManager.get();
-
-        if (projects != null && projects.getCurrent() != null)
-        {
-            projectName = projects.getCurrent().name;
-        }
-
-        String workName = this.data == null ? "未打开作品" : String.valueOf(this.data.getId());
-        String title = projectName + " - " + (this.isDirty() ? "*" : "") + workName;
-
-        context.batcher.text(title, 12, 7, this.isDirty() ? Colors.ORANGE : Colors.LIGHTER_GRAY, true);
-    }
 
     /** Whether the current film has unsaved edits since the last save/load. */
     public boolean isDirty()
@@ -704,112 +641,7 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
             && this.undoHandler.getUndoManager().getCurrentUndoIndex() != this.savedUndoIndex;
     }
 
-    /** Open the main menu of the clicked menu-bar button. */
-    private void openMenu(UIButton button)
-    {
-        ContextMenuManager manager = new ContextMenuManager();
-        String name = button.label.get();
 
-        this.buildMenu(manager, name);
-
-        UISimpleContextMenu menu = manager.create();
-
-        if (menu != null)
-        {
-            UIContext ctx = button.getContext();
-
-            if (ctx != null)
-            {
-                menu.setMouse(ctx);
-                ctx.menu.overlay.add(menu);
-            }
-        }
-    }
-
-    /** Fill the 9 top menus with real actions (design doc 11). */
-    private void buildMenu(ContextMenuManager m, String name)
-    {
-        if (this.data != null)
-        {
-            if (name.equals("文件"))
-            {
-                m.action(Icons.ADD, UIKeys.MENUBAR_SCENE_NEW, this::newScene);
-                m.action(Icons.SAVED, UIKeys.GENERAL_SAVE, this::forceSave);
-                m.action(Icons.FILM, UIKeys.FILM_EXPORT_SCENE, () ->
-                {
-                    mchorse.bbs_mod.projects.SceneManager scenes = mchorse.bbs_mod.projects.SceneManager.get();
-                    mchorse.bbs_mod.projects.Scene scene = scenes == null ? null : scenes.getCurrent();
-
-                    if (scene != null && scenes.exportScene(scene) != null)
-                    {
-                        this.getContext().notifySuccess(UIKeys.FILM_EXPORT_SCENE_SUCCESS.format(scene.name));
-                    }
-                    else
-                    {
-                        this.getContext().notifyError(UIKeys.FILM_EXPORT_SCENE_FAILED);
-                    }
-                });
-                m.action(Icons.TRASH, UIKeys.FILM_CLOSE_WORK, this::disableContext);
-            }
-            else if (name.equals("编辑"))
-            {
-                m.action(Icons.EDIT, UIKeys.MENUBAR_EDIT_UNDO, this::undo);
-                m.action(Icons.DUPE, UIKeys.MENUBAR_EDIT_REDO, this::redo);
-            }
-            else if (name.equals("视图"))
-            {
-                m.action(Icons.SQUARE, UIKeys.FILM_VIEW_CENTER_LINE, BBSSettings.editorCenterLines.get(), () ->
-                {
-                    BBSSettings.editorCenterLines.set(!BBSSettings.editorCenterLines.get());
-                });
-                m.action(Icons.LINE, UIKeys.FILM_VIEW_THIRDS, BBSSettings.editorRuleOfThirds.get(), () ->
-                {
-                    BBSSettings.editorRuleOfThirds.set(!BBSSettings.editorRuleOfThirds.get());
-                });
-                m.action(Icons.CURSOR, UIKeys.FILM_VIEW_CROSSHAIR, BBSSettings.editorCrosshair.get(), () ->
-                {
-                    BBSSettings.editorCrosshair.set(!BBSSettings.editorCrosshair.get());
-                });
-                m.action(Icons.REFRESH, UIKeys.FILM_VIEW_RESET_CAMERA, () -> this.dashboard.orbit.setup(this.getCamera()));
-            }
-            else if (name.equals("轨道"))
-            {
-                m.action(Icons.FRUSTUM, UIKeys.FILM_OPEN_CAMERA_EDITOR, () -> this.showPanel(this.cameraEditor));
-                m.action(Icons.SCENE, UIKeys.FILM_OPEN_REPLAY_EDITOR, () -> this.showPanel(this.replayEditor));
-            }
-            else if (name.equals("关键帧"))
-            {
-                m.action(Icons.ARROW_LEFT, UIKeys.FILM_KEYFRAME_PREV, () -> this.setCursor(this.getCursor() - 1));
-                m.action(Icons.ARROW_RIGHT, UIKeys.FILM_KEYFRAME_NEXT, () -> this.setCursor(this.getCursor() + 1));
-                m.action(Icons.CURSOR, UIKeys.FILM_KEYFRAME_TO_START, () -> this.setCursor(0));
-            }
-            else if (name.equals("录制"))
-            {
-                m.action(Icons.PLANE, UIKeys.FILM_RECORD_TOGGLE_FLIGHT, this::toggleFlight);
-                m.action(Icons.SPHERE, UIKeys.FILM_RECORD_REPLAY, () -> this.preview.recordReplay.clickItself());
-                m.action(Icons.VIDEO_CAMERA, UIKeys.FILM_RECORD_VIDEO, () -> this.preview.recordVideo.clickItself());
-            }
-            else if (name.equals("渲染"))
-            {
-                m.action(Icons.CAMERA, UIKeys.FILM_SCREENSHOT, () -> this.preview.recordVideo.clickItself());
-            }
-            else if (name.equals("窗口"))
-            {
-                m.action(Icons.FRUSTUM, UIKeys.FILM_OPEN_CAMERA_EDITOR, () -> this.showPanel(this.cameraEditor));
-                m.action(Icons.SCENE, UIKeys.FILM_OPEN_REPLAY_EDITOR, () -> this.showPanel(this.replayEditor));
-                m.action(Icons.ACTION, UIKeys.FILM_OPEN_ACTION_EDITOR, () -> this.showPanel(this.actionEditor));
-                m.action(Icons.EDITOR, UIKeys.FILM_WINDOW_HTML, this::toggleUltralight);
-            }
-            else if (name.equals("设置"))
-            {
-                m.action(Icons.SETTINGS, UIKeys.FILM_SETTINGS_OPEN, () -> this.dashboard.settings.clickItself());
-            }
-        }
-        else
-        {
-            m.action(Icons.ADD, UIKeys.MENUBAR_SCENE_NEW, this::newScene);
-        }
-    }
 
     /** Height of the bottom timeline dock (design doc 5: bottom timeline). */
     private static final int TIMELINE_H = 240;
@@ -1076,7 +908,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.setFlight(false);
         cameraController.add(this.runner);
 
-        this.getContext().menu.getRoot().add(this.secretPlay);
     }
 
     @Override
@@ -1111,7 +942,6 @@ public class UIFilmPanel extends UIDataDashboardPanel<Film> implements IFlightSu
         this.getCameraController().remove(this.runner);
 
         this.disableContext();
-        this.secretPlay.removeFromParent();
 
         /* Restore the native children before hiding the overlay - hiding it
          * without restoring would leave every native child invisible, so the
