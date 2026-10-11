@@ -83,5 +83,10 @@
     "key.bbs.zoom": "瞄准 (BBS 枪)",
     "category.bbs.main": "BBS mod",
 
+    "bbs.config.title": "BBS",
+    "bbs.config.editor": "编辑器",
+    "bbs.config.editor.gizmo_mode": "手柄模式",
+    "bbs.config.editor.gizmo_mode.tooltip": "预览视口内拖拽手柄的默认档位：- 关闭手柄，角度 / 旋转 / 移动 为三种手柄。可直接在视口右上角随时切换。",
+
     "gamerule.bbsEditing": "BBS mod 的编辑权限"
 }

@@ -1,14 +1,14 @@
 package lingfeng.bbsnext.film.replays;
 
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.MobForm;
-import mchorse.bbs_mod.forms.forms.ModelForm;
-import mchorse.bbs_mod.forms.forms.ParticleForm;
-import mchorse.bbs_mod.resources.Link;
-import mchorse.bbs_mod.settings.values.core.ValueGroup;
-import mchorse.bbs_mod.settings.values.core.ValueString;
-import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
-import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import lingfeng.bbsnext.forms.forms.Form;
+import lingfeng.bbsnext.forms.forms.MobForm;
+import lingfeng.bbsnext.forms.forms.ModelForm;
+import lingfeng.bbsnext.forms.forms.ParticleForm;
+import lingfeng.bbsnext.resources.Link;
+import lingfeng.bbsnext.settings.values.core.ValueGroup;
+import lingfeng.bbsnext.settings.values.core.ValueString;
+import lingfeng.bbsnext.settings.values.numeric.ValueBoolean;
+import lingfeng.bbsnext.settings.values.numeric.ValueInt;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EquipmentSlot;

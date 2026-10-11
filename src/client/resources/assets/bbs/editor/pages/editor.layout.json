@@ -1,0 +1,21 @@
+{
+  "id": "editor",
+  "title": "编辑器",
+  "layout": {
+    "type": "row",
+    "id": "mid",
+    "cls": "mid",
+    "children": [
+      { "type": "dock", "side": "left", "id": "dockLeft" },
+      { "type": "widget", "widget": "resourceLibrary" },
+      { "type": "split", "axis": "x", "id": "splitV" },
+      { "type": "col", "id": "rightCol", "children": [
+        { "type": "widget", "widget": "viewport3d" },
+        { "type": "split", "axis": "y", "id": "splitH" },
+        { "type": "widget", "widget": "timeline" }
+      ]},
+      { "type": "widget", "widget": "inspector" },
+      { "type": "dock", "side": "right", "id": "dockRight" }
+    ]
+  }
+}

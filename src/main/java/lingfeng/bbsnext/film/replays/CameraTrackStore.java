@@ -4,7 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import mchorse.bbs_mod.BBSMod;
+import lingfeng.bbsnext.BBSMod;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * Disk-backed side-table for the "placed on timeline" ordering of cameras.
  *
- * <p>In BBS a {@link mchorse.bbs_mod.film.replays.Clip} camera always lives
+ * <p>In BBS a {@link lingfeng.bbsnext.film.replays.Clip} camera always lives
  * inside {@code film.camera} (serialised by the original mod). This store adds
  * the concept of a <em>timeline track</em> without touching the mchorse
  * {@code Film} class: a camera is "on the timeline" iff its stable clip id

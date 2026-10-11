@@ -2,13 +2,13 @@ package lingfeng.bbsnext.ui.dashboard.panels;
 
 import lingfeng.bbsnext.mcef.DashboardBridge;
 import lingfeng.bbsnext.mcef.UIOverlay;
-import mchorse.bbs_mod.projects.BBSProject;
-import mchorse.bbs_mod.projects.ProjectManager;
-import mchorse.bbs_mod.projects.SceneManager;
-import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.dashboard.panels.UIDashboardPanel;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.scenes.UISceneMenu;
+import lingfeng.bbsnext.projects.BBSProject;
+import lingfeng.bbsnext.projects.ProjectManager;
+import lingfeng.bbsnext.projects.SceneManager;
+import lingfeng.bbsnext.ui.dashboard.UIDashboard;
+import lingfeng.bbsnext.ui.dashboard.panels.UIDashboardPanel;
+import lingfeng.bbsnext.ui.film.UIFilmPanel;
+import lingfeng.bbsnext.ui.scenes.UISceneMenu;
 
 /**
  * Workspace picker, rendered entirely in HTML (dashboard_ui.html) through the

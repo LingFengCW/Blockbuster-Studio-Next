@@ -16,6 +16,16 @@
 - 原作许可证：MIT（见 `LICENSE-MIT`）
 - 本项目（LingFeng）新增与修改部分在原作 MIT 之上追加版权声明，原作者的 MIT 权利不受减损。
 
+## 第三方依赖（随包分发）
+
+| 依赖 | 版本 | 用途 | 版权与许可证 |
+|------|------|------|--------------|
+| three.js | r160 | 编辑器 3D 预览渲染后端（`src/client/resources/assets/bbs/editor/three.min.js`） | © 2010‑2023 Three.js Authors，**[MIT](https://github.com/mrdoob/three.js/blob/dev/LICENSE)** |
+| mp4-muxer | — | 网页端视频导出（`src/client/resources/assets/bbs/editor/`） | Apache‑2.0 |
+
+- three.js 以 UMD 方式随模组 jar 分发，其原始版权头与 `SPDX-License-Identifier: MIT` 声明保留在 `three.min.js` 文件头部。
+- 上游仓库：<https://github.com/mrdoob/three.js>
+
 ## 原作署名
 
 原作 BBS mod 版权归属 **McHorse**。分发时须在文档显著位置（软件关于页 / README / 更新日志）标注原作者与上游仓库。

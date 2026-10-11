@@ -4,84 +4,98 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.Films;
-import mchorse.bbs_mod.film.CameraGroup;
-import mchorse.bbs_mod.film.CameraGroups;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.projects.Backpack;
-import mchorse.bbs_mod.projects.BackpackService;
-import mchorse.bbs_mod.projects.BBSProject;
-import mchorse.bbs_mod.projects.ProjectManager;
-import mchorse.bbs_mod.projects.Scene;
-import mchorse.bbs_mod.projects.SceneManager;
-import mchorse.bbs_mod.projects.Sequence;
-import mchorse.bbs_mod.projects.SequenceManager;
-import mchorse.bbs_mod.forms.forms.BlockForm;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.ItemForm;
-import mchorse.bbs_mod.forms.forms.ModelForm;
-import mchorse.bbs_mod.forms.forms.MobForm;
-import mchorse.bbs_mod.forms.forms.ParticleForm;
-import mchorse.bbs_mod.forms.FormUtils;
-import mchorse.bbs_mod.forms.FormUtilsClient;
-import mchorse.bbs_mod.forms.renderers.FormRenderer;
-import mchorse.bbs_mod.forms.renderers.utils.MatrixCache;
-import mchorse.bbs_mod.forms.renderers.utils.MatrixCacheEntry;
-import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.cubic.ModelInstance;
-import mchorse.bbs_mod.cubic.data.model.Model;
-import mchorse.bbs_mod.cubic.data.model.ModelCube;
-import mchorse.bbs_mod.cubic.data.model.ModelGroup;
-import mchorse.bbs_mod.cubic.data.model.ModelQuad;
-import mchorse.bbs_mod.cubic.data.model.ModelVertex;
-import mchorse.bbs_mod.entity.ActorEntity;
-import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.settings.values.core.ValueGroup;
-import mchorse.bbs_mod.ui.UIKeys;
-import mchorse.bbs_mod.utils.undo.IUndo;
-import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.framework.UIBaseMenu;
-import mchorse.bbs_mod.ui.framework.UIScreen;
+import lingfeng.bbsnext.film.Film;
+import lingfeng.bbsnext.film.Films;
+import lingfeng.bbsnext.film.CameraGroup;
+import lingfeng.bbsnext.film.CameraGroups;
+import lingfeng.bbsnext.film.replays.Replay;
+import lingfeng.bbsnext.projects.Backpack;
+import lingfeng.bbsnext.projects.BackpackService;
+import lingfeng.bbsnext.projects.BBSProject;
+import lingfeng.bbsnext.projects.ProjectManager;
+import lingfeng.bbsnext.projects.Scene;
+import lingfeng.bbsnext.projects.SceneManager;
+import lingfeng.bbsnext.projects.Sequence;
+import lingfeng.bbsnext.projects.SequenceManager;
+import lingfeng.bbsnext.forms.forms.BlockForm;
+import lingfeng.bbsnext.forms.forms.Form;
+import lingfeng.bbsnext.forms.forms.ItemForm;
+import lingfeng.bbsnext.forms.forms.ModelForm;
+import lingfeng.bbsnext.forms.forms.MobForm;
+import lingfeng.bbsnext.forms.forms.ParticleForm;
+import lingfeng.bbsnext.forms.FormUtils;
+import lingfeng.bbsnext.forms.FormUtilsClient;
+import lingfeng.bbsnext.forms.renderers.FormRenderer;
+import lingfeng.bbsnext.forms.renderers.utils.MatrixCache;
+import lingfeng.bbsnext.forms.renderers.utils.MatrixCacheEntry;
+import lingfeng.bbsnext.BBSMod;
+import lingfeng.bbsnext.BBSModClient;
+import lingfeng.bbsnext.cubic.ModelInstance;
+import lingfeng.bbsnext.cubic.data.model.Model;
+import lingfeng.bbsnext.cubic.data.model.ModelCube;
+import lingfeng.bbsnext.cubic.data.model.ModelGroup;
+import lingfeng.bbsnext.cubic.data.model.ModelQuad;
+import lingfeng.bbsnext.cubic.data.model.ModelVertex;
+import lingfeng.bbsnext.entity.ActorEntity;
+import lingfeng.bbsnext.settings.Settings;
+import lingfeng.bbsnext.settings.SettingsThread;
+import lingfeng.bbsnext.settings.values.base.BaseValue;
+import lingfeng.bbsnext.settings.values.core.ValueGroup;
+import lingfeng.bbsnext.ui.UIKeys;
+import lingfeng.bbsnext.utils.undo.IUndo;
+import lingfeng.bbsnext.ui.dashboard.UIDashboard;
+import lingfeng.bbsnext.ui.film.UIFilmPanel;
+import lingfeng.bbsnext.ui.framework.UIBaseMenu;
+import lingfeng.bbsnext.ui.framework.UIScreen;
 import lingfeng.bbsnext.update.UpdateChecker;
 import lingfeng.bbsnext.update.UpdateConfig;
+import lingfeng.bbsnext.actors.ActorDefinition;
+import lingfeng.bbsnext.actors.ActorLibrary;
+import lingfeng.bbsnext.actors.ItemDefinition;
+import lingfeng.bbsnext.actors.ItemLibrary;
+import lingfeng.bbsnext.cubic.model.extract.ItemImporter;
 import lingfeng.bbsnext.update.LiveUi;
-import mchorse.bbs_mod.BBSSettings;
-import mchorse.bbs_mod.actions.types.RecordedPathActionClip;
-import mchorse.bbs_mod.ui.utils.Label;
-import mchorse.bbs_mod.camera.clips.overwrite.IdleClip;
-import mchorse.bbs_mod.data.types.BaseType;
-import mchorse.bbs_mod.data.types.MapType;
-import mchorse.bbs_mod.data.types.ListType;
-import mchorse.bbs_mod.data.types.StringType;
-import mchorse.bbs_mod.data.DataStorageUtils;
-import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
-import mchorse.bbs_mod.camera.Camera;
-import mchorse.bbs_mod.camera.clips.CameraClip;
-import mchorse.bbs_mod.camera.clips.CameraClipContext;
-import mchorse.bbs_mod.camera.clips.misc.AudioClip;
-import mchorse.bbs_mod.camera.data.Position;
-import mchorse.bbs_mod.camera.OrbitCamera;
-import mchorse.bbs_mod.camera.controller.OrbitCameraController;
-import mchorse.bbs_mod.utils.MathUtils;
-import mchorse.bbs_mod.actions.types.ActionClip;
-import mchorse.bbs_mod.actions.types.LocomotionActionClip;
-import mchorse.bbs_mod.actions.types.ScriptActionClip;
-import mchorse.bbs_mod.actions.types.blocks.BlockActionClip;
-import mchorse.bbs_mod.actions.types.blocks.BreakBlockActionClip;
-import mchorse.bbs_mod.actions.types.blocks.PlaceBlockActionClip;
-import mchorse.bbs_mod.actions.types.item.ItemActionClip;
-import mchorse.bbs_mod.actions.SuperFakePlayer;
-import mchorse.bbs_mod.forms.entities.MCEntity;
+import lingfeng.bbsnext.BBSSettings;
+import lingfeng.bbsnext.ui.utils.Label;
+import lingfeng.bbsnext.camera.clips.overwrite.IdleClip;
+import lingfeng.bbsnext.data.types.BaseType;
+import lingfeng.bbsnext.data.types.MapType;
+import lingfeng.bbsnext.data.types.ListType;
+import lingfeng.bbsnext.data.types.StringType;
+import lingfeng.bbsnext.data.types.FloatType;
+import lingfeng.bbsnext.data.types.IntType;
+import lingfeng.bbsnext.data.types.ByteType;
+import lingfeng.bbsnext.plugins.PluginAPI;
+import lingfeng.bbsnext.plugins.PropertyRegistry;
+import com.google.gson.JsonPrimitive;
+import lingfeng.bbsnext.data.DataStorageUtils;
+import lingfeng.bbsnext.camera.clips.overwrite.PathClip;
+import lingfeng.bbsnext.camera.Camera;
+import lingfeng.bbsnext.camera.clips.CameraClip;
+import lingfeng.bbsnext.camera.clips.CameraClipContext;
+import lingfeng.bbsnext.camera.clips.misc.AudioClip;
+import lingfeng.bbsnext.camera.data.Position;
+import lingfeng.bbsnext.camera.OrbitCamera;
+import lingfeng.bbsnext.camera.controller.OrbitCameraController;
+import lingfeng.bbsnext.utils.MathUtils;
+import lingfeng.bbsnext.actions.types.ActionClip;
+import lingfeng.bbsnext.actions.types.LocomotionActionClip;
+import lingfeng.bbsnext.actions.types.ScriptActionClip;
+import lingfeng.bbsnext.actions.types.blocks.BlockActionClip;
+import lingfeng.bbsnext.actions.types.blocks.BreakBlockActionClip;
+import lingfeng.bbsnext.actions.types.blocks.PlaceBlockActionClip;
+import lingfeng.bbsnext.actions.types.item.ItemActionClip;
+import lingfeng.bbsnext.actions.SuperFakePlayer;
+import lingfeng.bbsnext.forms.entities.MCEntity;
 import net.minecraft.world.entity.LivingEntity;
-import mchorse.bbs_mod.resources.Link;
-import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
-import mchorse.bbs_mod.settings.values.numeric.ValueInt;
-import mchorse.bbs_mod.utils.clips.Clip;
-import mchorse.bbs_mod.utils.keyframes.Keyframe;
-import mchorse.bbs_mod.utils.keyframes.KeyframeChannel;
+import lingfeng.bbsnext.resources.Link;
+import lingfeng.bbsnext.settings.values.numeric.ValueFloat;
+import lingfeng.bbsnext.settings.values.numeric.ValueInt;
+import lingfeng.bbsnext.utils.clips.Clip;
+import lingfeng.bbsnext.utils.interps.Interpolation;
+import lingfeng.bbsnext.utils.interps.Interpolations;
+import lingfeng.bbsnext.utils.keyframes.Keyframe;
+import lingfeng.bbsnext.utils.keyframes.KeyframeChannel;
 import lingfeng.bbsnext.camera.CameraPathRecorder;
 import lingfeng.bbsnext.client.GlTextureBridge;
 import lingfeng.bbsnext.film.replays.MaterialClip;
@@ -96,6 +110,9 @@ import lingfeng.bbsnext.film.replays.CameraTrackStore;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;
+import net.minecraft.client.renderer.block.BlockQuadOutput;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -112,6 +129,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.item.Items;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
@@ -119,12 +137,18 @@ import net.minecraft.world.level.storage.LevelStorageSource;
 import lingfeng.bbsnext.film.replays.LeashStore;
 import lingfeng.bbsnext.film.replays.LeashBoneStore;
 import lingfeng.bbsnext.film.replays.LeashUndo;
-// MC Camera referenced inline as net.minecraft.client.Camera to avoid single-type-name clash with mchorse.bbs_mod.camera.Camera
+// MC Camera referenced inline as net.minecraft.client.Camera to avoid single-type-name clash with lingfeng.bbsnext.camera.Camera
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.storage.RegionFileStorage;
+import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -139,12 +163,12 @@ import org.joml.Vector3d;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 
-import mchorse.bbs_mod.client.PipGeometry;
-import mchorse.bbs_mod.forms.entities.StubEntity;
-import mchorse.bbs_mod.forms.renderers.FormRenderingContext;
-import mchorse.bbs_mod.forms.renderers.FormRenderType;
-import mchorse.bbs_mod.ui.framework.elements.utils.UIModelPipRenderState;
-import mchorse.bbs_mod.utils.PoseStackUtils;
+import lingfeng.bbsnext.client.PipGeometry;
+import lingfeng.bbsnext.forms.entities.StubEntity;
+import lingfeng.bbsnext.forms.renderers.FormRenderingContext;
+import lingfeng.bbsnext.forms.renderers.FormRenderType;
+import lingfeng.bbsnext.ui.framework.elements.utils.UIModelPipRenderState;
+import lingfeng.bbsnext.utils.PoseStackUtils;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 
@@ -507,6 +531,81 @@ public class EditorBridge implements IHtmlBridge
 
     /* -------- state (JSON) -------- */
 
+    /* ---------- 插件：页面 + 特效库 ---------- */
+
+    private static String pushedPluginsHash = "";
+
+    /** 把插件注册的**页面**、**特效库**（粒子特效 / 药水效果）与**图片**推给编辑器页面。
+     *
+     *  <p>这两份数据里带粒子贴图的 data URL（几十 KB 起），**绝不能**塞进每 150ms 推一次的
+     *  {@code bbsState} —— 那样每帧都要序列化几百 KB。这里按内容哈希去重，只在真变了时推一次。</p>
+     *
+     *  <p>页面拿到的是 {@code window.bbsPlugins = {pages, effects, textures, images}}：
+     *  pages 里每项 {id,title,body}，effects 里每项是一个特效定义，
+     *  textures 是 贴图名 → data URL，images 是 图片 key → data URL
+     *  （插件用 {@code bbs.registerImage} 注册，页面按 key 取用）。</p> */
+    private static void pushPlugins()
+    {
+        try
+        {
+            JsonObject payload = new JsonObject();
+
+            payload.add("pages", lingfeng.bbsnext.plugins.PluginRegistry.pagesJson());
+            payload.add("effects", lingfeng.bbsnext.plugins.PluginRegistry.effectsJson());
+            payload.add("images", lingfeng.bbsnext.plugins.PluginRegistry.imagesMap());
+
+            JsonObject textures = new JsonObject();
+
+            for (com.google.gson.JsonElement el : payload.getAsJsonArray("effects"))
+            {
+                JsonObject effect = el.getAsJsonObject();
+
+                if (!effect.has("textureName"))
+                {
+                    continue;
+                }
+
+                /* 贴图名允许给多个候选（逗号分隔），第一个存在的赢。 */
+                for (String candidate : effect.get("textureName").getAsString().split(","))
+                {
+                    String name = candidate.trim();
+
+                    if (name.isEmpty() || textures.has(name))
+                    {
+                        continue;
+                    }
+
+                    String url = textureDataUrl("minecraft:particle/" + name, ACTIVE_PACKS);
+
+                    if (!url.isEmpty())
+                    {
+                        textures.addProperty(name, url);
+
+                        break;
+                    }
+                }
+            }
+
+            payload.add("textures", textures);
+
+            String json = payload.toString();
+            String hash = Integer.toHexString(json.hashCode());
+
+            if (hash.equals(pushedPluginsHash))
+            {
+                return;
+            }
+
+            pushedPluginsHash = hash;
+
+            MCEFUI.injectScript("window.bbsPlugins = " + json + "; if(window.__onPlugins) __onPlugins();");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.warn("[EditorBridge] pushPlugins failed: {}", t.toString());
+        }
+    }
+
     /** Full editor state as a JSON string, pushed to the page as window.bbsState. */
     public static String getStateJson(EditorBridge bridge)
     {
@@ -515,7 +614,7 @@ public class EditorBridge implements IHtmlBridge
         /* State-injected i18n: tell the page which language is active and hand
          * it the full editor string dictionary (EditorStrings.TABLE) so every
          * visible label can switch without a page reload. */
-        String currentLang = mchorse.bbs_mod.BBSModClient.getLanguageKey();
+        String currentLang = lingfeng.bbsnext.BBSModClient.getLanguageKey();
         if (currentLang == null || currentLang.isEmpty())
         {
             currentLang = "zh_cn";
@@ -558,6 +657,9 @@ public class EditorBridge implements IHtmlBridge
          * enough and is localised, so it can never be used for identity. */
         root.addProperty("activeScene", current == null ? "" : current.id);
         root.addProperty("toolbarMode", toolbarMode);
+
+        /* 插件页面 + 特效库（带粒子贴图）单独推一次 —— 几十 KB 起，不能进这个每 150ms 推的 state。 */
+        pushPlugins();
 
         root.addProperty("cursor", panel.getCursor());
         /* 主预览 = 本地无世界渲染；播放状态由本地播放循环驱动（非 runner）。 */
@@ -740,6 +842,41 @@ public class EditorBridge implements IHtmlBridge
         }
 
         root.add("worlds", worldArr);
+        /* 新建场景对话框默认选中它，省掉"忘了选世界 → 预览空白" */
+        root.addProperty("defaultWorld", defaultWorldName());
+
+        /* BBS-N 自定义资源：一个角色 / 物品一个独立文件（bbs-n/act、bbs-n/actthing）。
+           素材箱靠这两个列表列出它们，点/拖的时候按 id 走 useActorDef / useItemDef。 */
+        JsonArray actorDefs = new JsonArray();
+
+        for (ActorDefinition def : ActorLibrary.getAll())
+        {
+            JsonObject actor = new JsonObject();
+
+            actor.addProperty("id", def.id);
+            actor.addProperty("name", def.name);
+            actor.addProperty("kind", def.kind);
+            actor.addProperty("model", def.model);
+            actorDefs.add(actor);
+        }
+
+        root.add("actorDefs", actorDefs);
+
+        JsonArray itemDefs = new JsonArray();
+
+        for (ItemDefinition def : ItemLibrary.getAll())
+        {
+            JsonObject item = new JsonObject();
+
+            item.addProperty("id", def.id);
+            item.addProperty("name", def.name);
+            item.addProperty("source", def.modelSource);
+            item.addProperty("ref", def.modelRef);
+            item.addProperty("texture", def.texture);
+            itemDefs.add(item);
+        }
+
+        root.add("itemDefs", itemDefs);
 
         /* Registered entity types the user can pick as a character model in
          * the new-character dialog. Player is offered as a special skin model. */
@@ -1244,6 +1381,16 @@ public class EditorBridge implements IHtmlBridge
             root.add("actionEditor", actionEditor);
         }
 
+        /* 子时间轴数据切片：所有角色的双精度通道关键帧 + 材质/药水块（紧凑），
+           让角色轨下方的子泳道不依赖动作编辑器打开即可展示与拖动。 */
+        root.add("replaySlices", buildReplaySlices(film));
+
+        /* 插件注册的自定义子时间轴泳道（全局，随状态节拍推送）。 */
+        root.add("subLanes", lingfeng.bbsnext.plugins.PluginRegistry.subLanesJson());
+
+        /* 社区商店地址（config/bbs-n/store.json 的 url 字段），页面据此拉清单，不再硬编码。 */
+        root.addProperty("storeUrl", storeBaseUrl());
+
         root.addProperty("actionEditorOpen", actionEditorReplay >= 0);
 
         JsonObject focused = buildFocusedCharacterSlice(bridge.panel);
@@ -1251,6 +1398,15 @@ public class EditorBridge implements IHtmlBridge
         {
             root.add("focusedCharacter", focused);
         }
+
+        /* Editor preferences the page needs as its starting values. Read live from
+         * BBSSettings every push, so changing them in the settings page takes effect
+         * without a restart. */
+        JsonObject editorPrefs = new JsonObject();
+
+        editorPrefs.addProperty("gizmos", BBSSettings.gizmos == null || BBSSettings.gizmos.get());
+        editorPrefs.addProperty("gizmoMode", BBSSettings.editorGizmoMode == null ? 3 : BBSSettings.editorGizmoMode.get());
+        root.add("editorPrefs", editorPrefs);
 
         JsonObject equip = buildEquipState(bridge);
         if (equip != null)
@@ -1583,7 +1739,7 @@ public class EditorBridge implements IHtmlBridge
     /** A "base camera" sets an absolute camera position (overwrite package). */
     private static boolean isBaseCameraType(Clip clip)
     {
-        return clip.getClass().getName().startsWith("mchorse.bbs_mod.camera.clips.overwrite.");
+        return clip.getClass().getName().startsWith("lingfeng.bbsnext.camera.clips.overwrite.");
     }
 
     /**
@@ -1745,6 +1901,9 @@ public class EditorBridge implements IHtmlBridge
         {
             case "openScene":
                 openScene(panel, req.has("id") ? req.get("id").getAsString() : null);
+                /* 场景切换后重推预览数据：世界绑定可能随之变化——
+                   在世界里走真几何管线，标题屏走 .mca 扒盘回退。 */
+                pushWebglWorld(panel);
                 break;
             case "togglePlay":
                 /* 主预览 = 本地无世界渲染：播放只推进面板 cursor，不启动
@@ -1760,6 +1919,11 @@ public class EditorBridge implements IHtmlBridge
                  * 由 HTML gizmo 调用，ri=角色索引，x/y/z 为方块世界坐标，yaw/pitch 为度，
                  * commit=true 时落盘并刷新编辑器 UI（拖拽过程只改内存、不刷 UI）。 */
                 pushWebglActorPos(panel, req);
+                break;
+            case "setEditorPref":
+                /* 视口右上角改了手柄档位 → 写回设置，设置页与下次启动都跟着变。 */
+                setEditorPref(req.has("key") ? req.get("key").getAsString() : "",
+                              req.has("value") ? req.get("value").getAsInt() : -1);
                 break;
             case "save":
                 panel.save();
@@ -1790,6 +1954,22 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "createCharacter":
                 createCharacter(panel, req);
+                break;
+            case "useActorDef":
+                useActorDef(panel, req.has("id") ? req.get("id").getAsString() : "");
+                break;
+            case "createActorDef":
+                createActorDef(req.has("name") ? req.get("name").getAsString() : "",
+                    req.has("model") ? req.get("model").getAsString() : "");
+                break;
+            case "useItemDef":
+                useItemDef(bridge, panel, req.has("id") ? req.get("id").getAsString() : "");
+                break;
+            case "importVanillaItem":
+                importVanillaItem(req.has("id") ? req.get("id").getAsString() : "");
+                break;
+            case "addActorSlot":
+                addActorSlot(req);
                 break;
             case "dropCamera":
                 dropCamera(panel,
@@ -1840,8 +2020,14 @@ public class EditorBridge implements IHtmlBridge
                 }
                 else
                 {
-                    focusedCharacterId = null;
-                    focusedCharacterIndex = fcIdx;
+                    /* 只给了 index（预览画布点击就是这种情况）：把 id 一并补上。
+                     * 否则 buildFocusedCharacterSlice 会因为 id 为空而什么都不输出，
+                     * 网页就收不到焦点状态，时间轴那一轨也就无从高亮。 */
+                    List<Replay> reps = f == null ? null : f.replays.getList();
+                    Replay pick = (reps != null && fcIdx >= 0 && fcIdx < reps.size()) ? reps.get(fcIdx) : null;
+
+                    focusedCharacterId = pick == null ? null : pick.getId();
+                    focusedCharacterIndex = pick == null ? -1 : fcIdx;
                 }
 
                 if (focusedCharacterIndex >= 0)
@@ -1851,6 +2037,7 @@ public class EditorBridge implements IHtmlBridge
                     actionEditorSelectedChannel = null;
                 }
                 pushFocusedCharacterSlice(bridge.panel);
+                pushActorInspector(bridge.panel, focusedCharacterId, focusedCharacterIndex);
                 break;
             }
             case "aeSetCharName":
@@ -1896,6 +2083,9 @@ public class EditorBridge implements IHtmlBridge
             case "webglRequestEnv":
                 pushWebglEnv(panel);
                 break;
+            case "webglRequestWorld":
+                pushWebglWorld(panel);
+                break;
             case "tourDone":
             {
                 /* Only sent once the tour has genuinely been displayed. */
@@ -1916,17 +2106,87 @@ public class EditorBridge implements IHtmlBridge
             case "setSceneLight":
                 setSceneLight(panel, req);
                 break;
+            case "setScenePacks":
+                setScenePacks(panel, req);
+                break;
             case "lightKeyMove":
                 lightKeyMove(panel, req);
                 break;
             case "lightKeyDelete":
                 lightKeyDelete(panel, req);
                 break;
-            case "webglRequestWorld":
-                pushWebglWorld(panel);
+            case "setScenePackKeys":
+                setScenePackKeys(panel, req);
+                break;
+            case "packKeyMove":
+                packKeyMove(panel, req);
+                break;
+            case "packKeyDelete":
+                packKeyDelete(panel, req);
+                break;
+            case "requestProperties":
+                /* 页面初始化时拉一次属性注册表（规范 §3.6 检视面板数据源）。 */
+                MCEFUI.injectScript("window.bbsGlSetProperties && window.bbsGlSetProperties(" + PropertyRegistry.toJson() + ");");
+                break;
+            case "getPageLayout":
+                getPageLayout(panel, req);
+                break;
+            case "setPageLayout":
+                setPageLayout(panel, req);
+                break;
+            case "setActorProp":
+                setActorProp(panel, req);
+                break;
+            case "actorPropKeyMove":
+                actorPropKeyMove(panel, req);
+                break;
+            case "actorPropKeyDelete":
+                actorPropKeyDelete(panel, req);
+                break;
+            case "setActorMeta":
+                setActorMeta(panel, req);
                 break;
             case "setWebglActive":
                 webglPreviewActive = req.has("on") && req.get("on").getAsBoolean();
+                break;
+            case "pointerOwner":
+                /* 指针归属由页面判定（elementFromPoint）：true = 页面要自己处理，Java 放行。 */
+                pagePointerOwner = req.has("html") && req.get("html").getAsInt() != 0;
+                break;
+            case "setStoreUrl":
+                /* 商店地址改为界面可配置：写入 config/bbs-n/store.json 的 url 字段，
+                   并实时更新页面 bbsState.storeUrl，不再强制本机 localhost:8080。 */
+                try
+                {
+                    String u = req.has("url") ? req.get("url").getAsString().trim() : "";
+                    java.nio.file.Path cfgDir = Minecraft.getInstance().gameDirectory.toPath()
+                        .resolve("config").resolve("bbs-n");
+                    java.nio.file.Files.createDirectories(cfgDir);
+                    JsonObject o = new JsonObject();
+                    o.addProperty("url", u);
+                    java.nio.file.Files.writeString(cfgDir.resolve("store.json"), GSON.toJson(o));
+                    storeBaseCache = null;
+                    MCEFUI.injectScript("window.bbsState = window.bbsState || {}; window.bbsState.storeUrl = " + GSON.toJson(u) + ";");
+                }
+                catch (Exception e) { BBSMod.LOGGER.error("[BBS] setStoreUrl failed", e); }
+                break;
+            case "exportVideo":
+                handleExportVideo(req);
+                break;
+            case "exportAnim":
+                handleExportAnim(panel, req);
+                break;
+            case "videoBegin":
+                videoBegin(req);
+                break;
+            case "videoChunk":
+                videoChunk(req);
+                break;
+            case "videoEnd":
+                videoEnd();
+                break;
+            case "exportDone":
+                pushWebglTransforms(panel);
                 break;
             case "screenshot":
                 screenshot(panel);
@@ -1991,11 +2251,24 @@ public class EditorBridge implements IHtmlBridge
             case "aeViewport":
                 if (req.has("x") && req.has("y") && req.has("w") && req.has("h"))
                 {
-                    vpX = req.get("x").getAsInt();
-                    vpY = req.get("y").getAsInt();
-                    vpW = req.get("w").getAsInt();
-                    vpH = req.get("h").getAsInt();
-                    vpValid = vpW > 0 && vpH > 0;
+                    /* 页面报来的是 **CSS 像素**（CEF 视口是按物理像素创建的，所以 1 CSS px = 1 物理 px），
+                       而这里所有消费者用的都是 MC 的 **GUI 单位**：
+                         · 鼠标事件 —— MCEFUI 把 MouseButtonEvent 原样转发，坐标就是 GUI 单位；
+                         · PiP 提交 —— addPicturesInPictureState 也吃 GUI 单位。
+                       以前直接把物理像素当 GUI 用，矩形被放大 guiScale 倍 →
+                       PiP 画出屏幕、canvas 只覆盖一部分，看起来就是画面中间一条裂缝。
+                       这里统一换算成 GUI 单位，两边就对齐了。 */
+                    double gs = Minecraft.getInstance().getWindow().getGuiScale();
+
+                    vpX = (int) Math.round(req.get("x").getAsDouble() / gs);
+                    vpY = (int) Math.round(req.get("y").getAsDouble() / gs);
+                    vpW = (int) Math.round(req.get("w").getAsDouble() / gs);
+                    vpH = (int) Math.round(req.get("h").getAsDouble() / gs);
+                    /* 布局未完成时页面上报的尺寸是退化值（实测首次上报过 95x2，高只有 2 像素）。
+                       只判 >0 会把这种尺寸当成有效视口去 blit 世界，闪一帧错位。
+                       给一个人类视口的最低尺寸，低于就当无效、等下一次上报（实测 200ms 后
+                       会补报真实尺寸，自愈）。 */
+                    vpValid = vpW >= 32 && vpH >= 32;
                 }
                 break;
             case "aeAddMaterial":
@@ -2030,6 +2303,9 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "aeSetMaterialExpression":
                 aeSetMaterialField(panel, req, c -> c.expression.set(req.get("value").getAsString()));
+                break;
+            case "requestVanillaItems":
+                sendVanillaItems();
                 break;
             case "camAddMaterial":
                 camAddMaterial(panel, req.has("type") ? req.get("type").getAsString() : null);
@@ -2160,11 +2436,48 @@ public class EditorBridge implements IHtmlBridge
                     req.has("channel") ? req.get("channel").getAsString() : "",
                     req.has("index") ? req.get("index").getAsInt() : -1);
                 break;
+            case "aeSetKeyInterp":
+                aeSetKeyInterp(panel,
+                    req.has("channel") ? req.get("channel").getAsString() : "",
+                    req.has("index") ? req.get("index").getAsInt() : -1,
+                    req.has("interp") ? req.get("interp").getAsString() : "linear",
+                    req.has("v1") ? req.get("v1").getAsDouble() : 0D,
+                    req.has("v2") ? req.get("v2").getAsDouble() : 0D,
+                    req.has("v3") ? req.get("v3").getAsDouble() : 0D,
+                    req.has("v4") ? req.get("v4").getAsDouble() : 0D);
+                break;
+            case "aeSetKeyBezier":
+                aeSetKeyBezier(panel,
+                    req.has("channel") ? req.get("channel").getAsString() : "",
+                    req.has("index") ? req.get("index").getAsInt() : -1,
+                    req.has("lx") ? req.get("lx").getAsFloat() : 5F,
+                    req.has("ly") ? req.get("ly").getAsFloat() : 0F,
+                    req.has("rx") ? req.get("rx").getAsFloat() : 5F,
+                    req.has("ry") ? req.get("ry").getAsFloat() : 0F);
+                break;
             case "aeSetKeyframeValue":
                 aeSetKeyframeValue(panel,
                     req.has("channel") ? req.get("channel").getAsString() : "",
                     req.has("index") ? req.get("index").getAsInt() : -1,
                     req.has("value") ? req.get("value").getAsDouble() : 0D);
+                break;
+            case "subTlEdit":
+                subTlEdit(panel,
+                    req.has("replayId") ? req.get("replayId").getAsString() : "",
+                    req.has("kind") ? req.get("kind").getAsString() : "",
+                    req.has("channel") ? req.get("channel").getAsString() : "",
+                    req.has("index") ? req.get("index").getAsInt() : -1,
+                    req.has("tick") ? req.get("tick").getAsInt() : 0);
+                break;
+            case "subLaneMove":
+                lingfeng.bbsnext.plugins.PluginRegistry.moveSubLaneItem(
+                    req.has("lane") ? req.get("lane").getAsString() : "",
+                    req.has("index") ? req.get("index").getAsInt() : -1,
+                    req.has("tick") ? req.get("tick").getAsInt() : 0);
+                refreshHtml();
+                break;
+            case "__devtools":
+                MCEFUI.openDevTools();
                 break;
             case "setCharacterType":
                 setCharacterType(panel,
@@ -2286,9 +2599,6 @@ public class EditorBridge implements IHtmlBridge
             }
             case "setCameraMode":
                 panel.getController().setPov(req.get("mode").getAsInt());
-                break;
-            case "recordToAction":
-                recordToAction(panel, req.has("index") ? req.get("index").getAsInt() : -1);
                 break;
             case "newParticle":
                 createParticle(panel, null);
@@ -2484,7 +2794,50 @@ public class EditorBridge implements IHtmlBridge
             case "moveClip":
                 return moveClip(panel,
                     req.has("id") ? req.get("id").getAsString() : "",
-                    req.has("tick") ? req.get("tick").getAsInt() : 0);
+                    req.has("tick") ? req.get("tick").getAsInt() : 0,
+                    req.has("replayId") ? req.get("replayId").getAsString() : "");
+            case "moveClips":
+            {
+                /* 批量移动（框选 / 对齐播放头）：一次 edit 设好全部 tick，refresh 一次 ——
+                   逐条 moveClip 每条都 refreshHtml，连发就是全量回推风暴。 */
+                java.util.List<String> ids = new java.util.ArrayList<>();
+                java.util.List<Integer> ticks = new java.util.ArrayList<>();
+
+                if (req.has("moves") && req.get("moves").isJsonArray())
+                {
+                    req.get("moves").getAsJsonArray().forEach(el ->
+                    {
+                        com.google.gson.JsonObject mo = el.getAsJsonObject();
+
+                        ids.add(mo.has("id") ? mo.get("id").getAsString() : "");
+                        ticks.add(mo.has("tick") ? mo.get("tick").getAsInt() : 0);
+                    });
+                }
+
+                moveClips(panel, ids, ticks);
+                refreshHtml();
+
+                return "{\"ok\":true}";
+            }
+            case "patchClip":
+                return patchClip(panel,
+                    req.has("id") ? req.get("id").getAsString() : "",
+                    req.has("key") ? req.get("key").getAsString() : "",
+                    req.get("value"));
+            case "deleteClips":
+            {
+                java.util.List<String> ids = new java.util.ArrayList<>();
+
+                if (req.has("ids") && req.get("ids").isJsonArray())
+                {
+                    req.get("ids").getAsJsonArray().forEach(e2 -> ids.add(e2.getAsString()));
+                }
+
+                deleteClips(panel, ids);
+                refreshHtml();
+
+                return "{\"ok\":true}";
+            }
             case "resizeClip":
                 return resizeClip(panel,
                     req.has("id") ? req.get("id").getAsString() : "",
@@ -2498,7 +2851,6 @@ public class EditorBridge implements IHtmlBridge
                 return fromBackpack(panel, req.has("name") ? req.get("name").getAsString() : "");
             case "deleteBackpackItem":
                 BackpackService.remove(req.has("name") ? req.get("name").getAsString() : "");
-                panel.assetBin.refresh();
                 refreshHtml();
                 break;
             case "enterSequence":
@@ -2568,7 +2920,6 @@ public class EditorBridge implements IHtmlBridge
 
             String r = toBackpackCamera(panel, index);
 
-            panel.assetBin.refresh();
 
             return r;
         }
@@ -2577,14 +2928,12 @@ public class EditorBridge implements IHtmlBridge
         {
             String r = toBackpackCameraGroup(panel, id);
 
-            panel.assetBin.refresh();
 
             return r;
         }
 
         java.util.List<String> errors = BackpackService.put(type, id);
 
-        panel.assetBin.refresh();
 
         if (!errors.isEmpty())
         {
@@ -2626,7 +2975,6 @@ public class EditorBridge implements IHtmlBridge
 
         java.util.List<String> errors = Backpack.exportDocument(project, replay.getName(), Backpack.TYPE_REPLAY, document);
 
-        panel.assetBin.refresh();
 
         return errors.isEmpty() ? "{\"ok\":true}" : "{\"ok\":false,\"error\":" + GSON.toJson(errors.get(0)) + "}";
     }
@@ -2653,7 +3001,6 @@ public class EditorBridge implements IHtmlBridge
 
         java.util.List<String> errors = BackpackService.take(name);
 
-        panel.assetBin.refresh();
 
         if (!errors.isEmpty())
         {
@@ -2699,9 +3046,7 @@ public class EditorBridge implements IHtmlBridge
         Replay replay = film.replays.addReplay();
 
         replay.fromData(document);
-        panel.replayEditor.setReplay(replay);
-        panel.assetBin.refresh();
-        panel.fillData();
+        panel.setReplay(replay);
         refreshHtml();
 
         return "{\"ok\":true}";
@@ -2730,7 +3075,7 @@ public class EditorBridge implements IHtmlBridge
          * which the user must fix by creating one in the particle library). */
         String scheme = null;
 
-        for (String key : mchorse.bbs_mod.BBSModClient.getParticles().getKeys())
+        for (String key : lingfeng.bbsnext.BBSModClient.getParticles().getKeys())
         {
             scheme = key;
             break;
@@ -2742,9 +3087,7 @@ public class EditorBridge implements IHtmlBridge
         }
 
         replay.label.set(name);
-        panel.replayEditor.setReplay(replay);
-        panel.showPanel(1);
-        panel.fillData();
+        panel.setReplay(replay);
         refreshHtml();
     }
 
@@ -2780,9 +3123,7 @@ public class EditorBridge implements IHtmlBridge
         replay.form.set(form);
         replay.label.set("物品");
         replay.actor.set(false);
-        panel.replayEditor.setReplay(replay);
-        panel.showPanel(1);
-        panel.fillData();
+        panel.setReplay(replay);
         refreshHtml();
     }
 
@@ -3340,7 +3681,6 @@ public class EditorBridge implements IHtmlBridge
 
         java.util.List<String> errors = Backpack.exportDocument(project, clip.title.get().isEmpty() ? ("camera_" + clip.id.get()) : clip.title.get(), Backpack.TYPE_CAMERA, cameraToDoc(clip));
 
-        panel.assetBin.refresh();
 
         return errors.isEmpty() ? okJson() : errJson(errors.get(0));
     }
@@ -3365,7 +3705,6 @@ public class EditorBridge implements IHtmlBridge
 
         java.util.List<String> errors = Backpack.exportDocument(project, group.name.get().isEmpty() ? ("camera_group_" + group.id.get()) : group.name.get(), Backpack.TYPE_CAMERAGROUP, cameraGroupToDoc(group, film));
 
-        panel.assetBin.refresh();
 
         return errors.isEmpty() ? okJson() : errJson(errors.get(0));
     }
@@ -3500,35 +3839,6 @@ public class EditorBridge implements IHtmlBridge
 
 
 
-    /** Phase D: 把该角色已录制的走位轨迹打包成可复用动作（RecordedPathActionClip），
-     *  加入该角色的动作列表，可拖入时间轴。 */
-    private static void recordToAction(UIFilmPanel panel, int index)
-    {
-        Minecraft.getInstance().execute(() ->
-        {
-            Film film = panel.getData();
-
-            if (film == null || index < 0 || index >= film.replays.getList().size())
-            {
-                return;
-            }
-
-            Replay replay = film.replays.getList().get(index);
-
-            if (replay.keyframes.x.isEmpty())
-            {
-                return;
-            }
-
-            RecordedPathActionClip clip = new RecordedPathActionClip();
-
-            clip.copyFrom(replay.keyframes);
-            clip.tick.set(0);
-            clip.duration.set(Math.max(1, clip.pathDuration()));
-
-            BaseValue.edit(film, f -> replay.actions.addClip(clip));
-        });
-    }
 
     /* -------- native (OS window) dialogs -------- */
 
@@ -3578,6 +3888,10 @@ public class EditorBridge implements IHtmlBridge
 
         ClientTickEvents.END_CLIENT_TICK.register(client ->
         {
+            /* .mca 离线地形的阶段 B：每 tick 推进一小片 tesselate。
+               必须限时间片 —— 整段同步跑会把渲染线程堵死（实测进程被强杀）。 */
+            drainMcaWorld();
+
             if (instance != null && instance.panel != null && instance.panel.isRunning())
             {
                 int c = instance.panel.getCursor();
@@ -3601,6 +3915,28 @@ public class EditorBridge implements IHtmlBridge
      *  {@link #getStateJson(EditorBridge)} so it can be pushed on its own
      *  without rebuilding the whole editor.
      */
+    /**
+     * Write an editor preference back into BBSSettings, so the HTML page and the
+     * settings screen always agree. The settings file is saved a couple of seconds
+     * later by SettingsThread, exactly like the native settings UI does it.
+     */
+    private static void setEditorPref(String key, int value)
+    {
+        if (!"gizmoMode".equals(key) || BBSSettings.editorGizmoMode == null)
+        {
+            return;
+        }
+
+        BBSSettings.editorGizmoMode.set(Math.max(0, Math.min(3, value)));
+
+        Settings bbs = BBSMod.getSettings().modules.get("bbs");
+
+        if (bbs != null)
+        {
+            SettingsThread.add(bbs);
+        }
+    }
+
     private static JsonObject buildFocusedCharacterSlice(UIFilmPanel panel)
     {
         Film film = panel.getData();
@@ -3692,12 +4028,14 @@ public class EditorBridge implements IHtmlBridge
             }
 
             String sceneName = (name == null || name.isEmpty()) ? ("Scene " + (scenes.getScenes().size() + 1)) : name;
-            Scene scene = scenes.create(sceneName, world == null ? "" : world);
+            /* 没选世界时直接绑默认世界 —— 否则预览里永远只有天空 */
+            String bgWorld = (world == null || world.isEmpty()) ? defaultWorldName() : world;
+            Scene scene = scenes.create(sceneName, bgWorld);
 
-            panel.assetBin.refresh();
             panel.openScene(scene);
             refreshHtml();
             pushSceneLight(scene);
+            pushWebglModels(panel);
         });
     }
 
@@ -3842,9 +4180,7 @@ public class EditorBridge implements IHtmlBridge
             replay.looping.set(looping ? 1 : 0);
             replay.characterType.set("action".equals(charType) ? "action" : ("playback".equals(charType) ? "playback" : "keyframe"));
 
-            panel.replayEditor.setReplay(replay);
-            panel.showPanel(1);
-            panel.fillData();
+            panel.setReplay(replay);
             refreshHtml();
             pushWebglModels(panel);
         });
@@ -3927,7 +4263,6 @@ public class EditorBridge implements IHtmlBridge
             SequenceManager sequences = SequenceManager.get();
             Sequence sequence = sequences.create(name);
 
-            panel.fillData();
             refreshHtml();
         });
     }
@@ -4121,6 +4456,34 @@ public class EditorBridge implements IHtmlBridge
                             pi++;
                         }
                         a.add("params", params);
+                    }
+                    /* 动作组：输出子动作，前端据此展开成"子时间轴"（倒三角）。
+                     * 子动作的 tick 是相对组起点，与 ActionGroup.applyAction 一致。 */
+                    if (clip instanceof lingfeng.bbsnext.film.replays.ActionGroup grp)
+                    {
+                        a.addProperty("kind", "group");
+                        a.addProperty("author", grp.author.get());
+                        a.addProperty("appliesTo", grp.appliesTo.get());
+
+                        JsonArray subs = new JsonArray();
+                        int si = 0;
+
+                        for (Clip sub : grp.subActions.get())
+                        {
+                            JsonObject s = new JsonObject();
+
+                            s.addProperty("index", si);
+                            s.addProperty("title", sub.title.get().isEmpty() ? "(未命名)" : sub.title.get());
+                            s.addProperty("tick", sub.tick.get());
+                            s.addProperty("duration", sub.duration.get());
+                            s.addProperty("kind", sub instanceof ScriptActionClip ? "script"
+                                : sub instanceof LocomotionActionClip ? "locomotion" : "action");
+
+                            subs.add(s);
+                            si++;
+                        }
+
+                        a.add("subs", subs);
                     }
                     acts.add(a);
                     ai++;
@@ -4321,6 +4684,142 @@ public class EditorBridge implements IHtmlBridge
             }
         }
         return null;
+    }
+
+    /* 子时间轴：每个角色的紧凑切片（双精度通道关键帧 + 材质/药水块）。
+       keyframes 数组顺序与 channelJson 一致，index 可直接用于 subTlEdit 的删改定位。 */
+    private static JsonArray buildReplaySlices(Film film)
+    {
+        JsonArray arr = new JsonArray();
+        if (film == null) return arr;
+        int i = 0;
+        for (Replay r : film.replays.getList())
+        {
+            JsonObject o = new JsonObject();
+            o.addProperty("index", i);
+            o.addProperty("id", String.valueOf(r.getId()));
+
+            JsonArray ch = new JsonArray();
+            for (KeyframeChannel<?> kc : r.keyframes.getChannels())
+            {
+                if (kc instanceof KeyframeChannel && isDoubleChannel(kc))
+                {
+                    ch.add(channelJson((KeyframeChannel<Double>) kc));
+                }
+            }
+            o.add("channels", ch);
+
+            JsonArray mats = new JsonArray();
+            int mi = 0;
+            for (MaterialClip mc : r.materials.getAllTyped())
+            {
+                JsonObject m = new JsonObject();
+                m.addProperty("index", mi);
+                String label = mc.type.get() == null ? "材质" : mc.type.get();
+                if (mc.slot.get() != null && !mc.slot.get().isEmpty()) label += "·" + mc.slot.get();
+                m.addProperty("label", label);
+                m.addProperty("tick", mc.tick.get());
+                m.addProperty("duration", mc.duration.get());
+                m.addProperty("enabled", mc.enabled.get());
+                mats.add(m);
+                mi++;
+            }
+            o.add("materials", mats);
+
+            JsonArray pots = new JsonArray();
+            int pi = 0;
+            for (PotionClip pc : r.potions.getAllTyped())
+            {
+                JsonObject p = new JsonObject();
+                p.addProperty("index", pi);
+                p.addProperty("label", pc.name.get() == null || pc.name.get().isEmpty() ? pc.effect.get() : pc.name.get());
+                p.addProperty("tick", pc.tick.get());
+                p.addProperty("duration", pc.duration.get());
+                p.addProperty("enabled", pc.enabled.get());
+                pots.add(p);
+                pi++;
+            }
+            o.add("potions", pots);
+
+            arr.add(o);
+            i++;
+        }
+        return arr;
+    }
+
+    /* 子时间轴写通道：不经动作编辑器，直接改某个角色的关键帧时间 / 材质块 / 药水块起点。 */
+    private static void subTlEdit(UIFilmPanel panel, String replayId, String kind, String channel, int index, int tick)
+    {
+        Film film = panel.getData();
+        if (film == null || replayId == null || replayId.isEmpty()) return;
+        Replay replay = null;
+        for (Replay r : film.replays.getList())
+        {
+            if (replayId.equals(String.valueOf(r.getId())))
+            {
+                replay = r;
+                break;
+            }
+        }
+        if (replay == null) return;
+
+        if ("key".equals(kind))
+        {
+            KeyframeChannel<Double> ch = findDoubleChannel(replay, channel);
+            if (ch == null) return;
+            List<Keyframe<Double>> kfs = ch.getKeyframes();
+            if (index < 0 || index >= kfs.size()) return;
+            double value = kfs.get(index).getValue();
+            int nt = Math.max(0, tick);
+            BaseValue.edit(film, f ->
+            {
+                kfs.remove(index);
+                ch.insert(nt, value);
+            });
+        }
+        else if ("material".equals(kind))
+        {
+            java.util.List<MaterialClip> list = replay.materials.getAllTyped();
+            if (index < 0 || index >= list.size()) return;
+            int nt = Math.max(0, tick);
+            BaseValue.edit(film, f -> list.get(index).tick.set(nt));
+        }
+        else if ("potion".equals(kind))
+        {
+            java.util.List<PotionClip> list = replay.potions.getAllTyped();
+            if (index < 0 || index >= list.size()) return;
+            int nt = Math.max(0, tick);
+            BaseValue.edit(film, f -> list.get(index).tick.set(nt));
+        }
+        refreshHtml();
+    }
+
+    private static String storeBaseCache;
+    private static long storeBaseAt;
+
+    /** 商店地址：读 config/bbs-n/store.json 的 {@code url} 字段，缓存 10s，缺省 localhost:8080。 */
+    private static String storeBaseUrl()
+    {
+        long now = System.currentTimeMillis();
+        if (storeBaseCache != null && now - storeBaseAt < 10000) return storeBaseCache;
+        String url = "http://localhost:8080";
+        try
+        {
+            java.nio.file.Path p = Minecraft.getInstance().gameDirectory.toPath()
+                .resolve("config").resolve("bbs-n").resolve("store.json");
+            if (java.nio.file.Files.exists(p))
+            {
+                JsonObject o = new Gson().fromJson(java.nio.file.Files.readString(p), JsonObject.class);
+                if (o != null && o.has("url") && !o.get("url").getAsString().isEmpty())
+                {
+                    url = o.get("url").getAsString();
+                }
+            }
+        }
+        catch (Exception ignored) {}
+        storeBaseCache = url;
+        storeBaseAt = now;
+        return url;
     }
 
     private static void aeSetCharType(UIFilmPanel panel, String type)
@@ -4632,6 +5131,13 @@ public class EditorBridge implements IHtmlBridge
      *  动作编辑器预览激活时归它，否则归主预览本地相机（无世界也能拖）。 */
     public static boolean aePreviewCameraStart(double x, double y)
     {
+        /* 页面 WebGL 画布自带完整的 orbit / 选角 / gizmo / 滚轮推拉实现，
+           预览区一切输入都归页面，Java 不吞任何事件（指针归属页面时）。 */
+        if (pagePointerOwner)
+        {
+            return false;
+        }
+
         if (!mainPreviewCameraUsable(x, y))
         {
             return false;
@@ -4683,6 +5189,12 @@ public class EditorBridge implements IHtmlBridge
      *  预览激活时归它，否则归主预览本地相机。 */
     public static boolean aePreviewCameraScroll(double x, double y, double delta)
     {
+        /* 指针压在 HTML 层上时滚轮归那个层（对话框里的下拉、列表要能滚）→ 放行。 */
+        if (pagePointerOwner)
+        {
+            return false;
+        }
+
         if (!mainPreviewCameraUsable(x, y))
         {
             return false;
@@ -4757,6 +5269,170 @@ public class EditorBridge implements IHtmlBridge
      *  events are routed to the page camera instead of the Java orbit. */
     private static volatile boolean webglPreviewActive = false;
 
+    /** 网页 WebGL 渲染器是否已接管预览渲染。为 true 时 Java 侧不再做任何
+     *  原生预览绘制（角色/模型/粒子/编辑器面板背景），避免与页面重复渲染。
+     *  由页面发送 webglPreview{on:true} 置位。 */
+    public static boolean isWebglPreviewActive()
+    {
+        return webglPreviewActive;
+    }
+
+    /** 指针归属：为 true 表示**页面要自己处理这一下指针**，Java 必须原样放行。
+     *
+     *  <p>{@link #aePreviewCameraStart}/{@link #aePreviewCameraScroll} 会在预览视口矩形内
+     *  吞掉左键与滚轮，用来拖动旋转 3D 相机。但视口里除了 3D 画面，还压着大量必须由
+     *  HTML 自己处理的元素 —— 居中弹出的对话框（矩形与视口重叠）、右键菜单、gizmo 工具条、
+     *  视口右上角工具按钮、插件页面。这些点击过去全部被 Java 吃掉，表现就是
+     *  "弹窗看得见、确定取消点不动""右键菜单点了没反应"。</p>
+     *
+     *  <p>指针下面到底压着什么，只有页面知道（{@code document.elementFromPoint}），
+     *  所以由页面在指针移动与浮层开关时上报这个状态，Java 不再自己猜。
+     *  这样 3D 区域照旧能拖相机，HTML 区域照旧能点 —— 两边互不侵占。</p> */
+    /** 指针归属（v2 黑名单制）：默认 HTML 接管一切点击（fail-open），
+     *  页面只在指针压到 3D 画布本身时才上报 html:0 交还 Java。 */
+    private static volatile boolean pagePointerOwner = true;
+
+    /* ---------------- 离线导出：网页逐帧渲染 -> WebCodecs H.264 -> MP4 分块回传 ----------------
+     * 导出不再是「实时录屏」：网页用 WebCodecs 离线逐帧编码 H.264，再用 mp4-muxer 封成 MP4，
+     * 最后按块回传这里落盘。控制台通道单包不宜过大，故按 256KB 原始字节分块（见 editor_ui.html）。
+     * 角色姿态由 Java 按 tick 插值后一次性喂给网页（handleExportAnim），
+     * 这样编码阶段完全离线、无需逐帧往返。 */
+
+    private static java.io.ByteArrayOutputStream videoSink = null;
+    private static String videoSinkName = "bbs_export";
+    private static String videoSinkExt = "mp4";
+    private static int videoSinkNext = 0;
+    private static int videoSinkGot = 0;
+    private static int videoSinkSize = 0;
+
+    /** 网页请求一批 tick 的角色变换（导出时逐帧查表，避免编码期间往返）。 */
+    private static void handleExportAnim(UIFilmPanel panel, JsonObject req)
+    {
+        Film film = panel == null ? null : panel.getData();
+
+        if (film == null || !req.has("ticks") || !req.get("ticks").isJsonArray())
+        {
+            MCEFUI.injectScript("window.bbsGlSetAnim && window.bbsGlSetAnim([]);");
+
+            return;
+        }
+
+        JsonArray out = new JsonArray();
+
+        for (JsonElement e : req.getAsJsonArray("ticks"))
+        {
+            int tick = e.getAsInt();
+            JsonArray arr = new JsonArray();
+            int ri = 0;
+
+            for (Replay r : film.replays.getList())
+            {
+                if (r.form.get() instanceof ModelForm)
+                {
+                    JsonObject t = webglTransform(r, tick, ri);
+                    t.addProperty("ri", ri);
+                    arr.add(t);
+                }
+
+                ri++;
+            }
+
+            JsonObject o = new JsonObject();
+            o.addProperty("tick", tick);
+            o.add("t", arr);
+            o.add("c", webglCameraPose(film, tick));   /* 导出该 tick 用相机视角；无相机则回落 0,0,0 */
+            out.add(o);
+        }
+
+        BBSMod.LOGGER.info("[EditorBridge] exportAnim: {} ticks ({} replays)", out.size(), film.replays.getList().size());
+        MCEFUI.injectScript("window.bbsGlSetAnim && window.bbsGlSetAnim(" + out + ");");
+    }
+
+    /** 开始接收一个导出文件。 */
+    private static void videoBegin(JsonObject req)
+    {
+        int size = req.has("size") ? req.get("size").getAsInt() : (1 << 20);
+
+        videoSink = new java.io.ByteArrayOutputStream(Math.max(1 << 16, Math.min(size, 1 << 30)));
+        videoSinkName = req.has("name") ? req.get("name").getAsString() : "bbs_export";
+        videoSinkName = videoSinkName.replaceAll("[^A-Za-z0-9_\\-]", "_");
+        videoSinkExt = req.has("ext") ? req.get("ext").getAsString().replaceAll("[^A-Za-z0-9]", "") : "mp4";
+        videoSinkNext = 0;
+        videoSinkGot = 0;
+        videoSinkSize = size;
+
+        BBSMod.LOGGER.info("[EditorBridge] video begin: {}.{} ({} bytes)", videoSinkName, videoSinkExt, size);
+    }
+
+    private static void videoChunk(JsonObject req)
+    {
+        if (videoSink == null)
+        {
+            BBSMod.LOGGER.warn("[EditorBridge] videoChunk without videoBegin");
+
+            return;
+        }
+
+        int idx = req.has("idx") ? req.get("idx").getAsInt() : -1;
+
+        if (idx != videoSinkNext)
+        {
+            BBSMod.LOGGER.warn("[EditorBridge] video chunk out of order: got {} expected {}", idx, videoSinkNext);
+
+            return;
+        }
+
+        try
+        {
+            byte[] bytes = java.util.Base64.getDecoder().decode(req.get("data").getAsString());
+
+            videoSink.write(bytes);
+            videoSinkNext++;
+            videoSinkGot += bytes.length;
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] video chunk {} failed", idx, t);
+        }
+    }
+
+    private static void videoEnd()
+    {
+        if (videoSink == null)
+        {
+            return;
+        }
+
+        try
+        {
+            java.io.File dir = lingfeng.bbsnext.client.BBSRendering.getVideoFolder();
+
+            dir.mkdirs();
+
+            java.io.File out = new java.io.File(dir, videoSinkName + "." + videoSinkExt);
+
+            java.nio.file.Files.write(out.toPath(), videoSink.toByteArray());
+
+            if (videoSinkSize > 0 && videoSinkGot != videoSinkSize)
+            {
+                /* 控制台通道若在传输中截断，这里能立刻看出来（否则只是一个损坏的 MP4） */
+                BBSMod.LOGGER.error("[EditorBridge] video size mismatch: got {} of {} bytes ({} chunks) - transport truncated",
+                    videoSinkGot, videoSinkSize, videoSinkNext);
+            }
+
+            BBSMod.LOGGER.info("[EditorBridge] video exported: {} ({} KB, {} chunks)", out, videoSinkGot / 1024, videoSinkNext);
+            MCEFUI.injectScript("window.__bbsExportDone && window.__bbsExportDone(" + GSON.toJson(out.getName()) + ");");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] videoEnd failed", t);
+        }
+        finally
+        {
+            videoSink = null;
+        }
+    }
+
     /** True when the big viewport can be filled with the local (no-world)
      *  film preview. Exposed to the HTML so placeholders/state rows can
      *  switch to the "local preview" semantics. */
@@ -4822,6 +5498,8 @@ public class EditorBridge implements IHtmlBridge
         }
 
         patchRunning(previewPlaying);
+        /* 告诉网页当前是否在播放，renderTimeline 据此自动跟随播放头（必剪手感） */
+        MCEFUI.injectScript("window.__tlPlaying=" + previewPlaying + ";");
     }
 
     /** Local playback loop: tick the panel cursor at 20 Hz. setCursor only
@@ -5056,6 +5734,66 @@ public class EditorBridge implements IHtmlBridge
     /** 计算单个角色(Replay)在指定 tick 的世界变换，写成网页可直接消费的字段。
      *  px/py/pz 为网页坐标（与世界地形同一套映射），ms 为模型缩放，ry/rp 为弧度制朝向。
      *  无位置关键帧的角色回落为原点排布的静态占位（保留旧行为，便于没动画的模型也可见）。 */
+    /** 某一 tick 上「时间轴相机」的位姿，已换算成网页坐标（与角色同一套映射）。
+     *  {@code has=false} 表示该 tick 没有任何启用的相机 clip 覆盖 —— 网页此时回落到默认 0,0,0。
+     *  朝向与 MC 一致：yaw=0 面向 +Z，pitch 为正表示俯视。 */
+    private static JsonObject webglCameraPose(Film film, int tick)
+    {
+        JsonObject o = new JsonObject();
+
+        o.addProperty("has", false);
+        o.addProperty("x", 0F);
+        o.addProperty("y", 0F);
+        o.addProperty("z", 0F);
+        o.addProperty("yaw", 0F);
+        o.addProperty("pitch", 0F);
+
+        if (film == null)
+        {
+            return o;
+        }
+
+        for (Clip c : film.camera.get())
+        {
+            if (c == null || !c.enabled.get() || !(c instanceof CameraClip))
+            {
+                continue;
+            }
+
+            int t0 = c.tick.get();
+            int span = Math.max(1, c.duration.get());
+
+            if (tick < t0 || tick >= t0 + span)
+            {
+                continue;
+            }
+
+            try
+            {
+                CameraClipContext ctx = new CameraClipContext();
+                Position pos = new Position();
+
+                ctx.setup(tick, 0);
+                ctx.apply((CameraClip) c, pos);
+
+                o.addProperty("has", true);
+                o.addProperty("x", (float) (pos.point.x * WEBGL_HSCALE));
+                o.addProperty("y", (float) ((pos.point.y - WEBGL_SEA) * WEBGL_VSCALE + WEBGL_VBASE));
+                o.addProperty("z", (float) (pos.point.z * WEBGL_HSCALE));
+                o.addProperty("yaw", (float) Math.toRadians(pos.angle.yaw + WEBGL_YAW_OFFSET_DEG));
+                o.addProperty("pitch", (float) Math.toRadians(pos.angle.pitch));
+            }
+            catch (Throwable t)
+            {
+                BBSMod.LOGGER.warn("[EditorBridge] camera pose at tick {} failed: {}", tick, t.getMessage());
+            }
+
+            break;
+        }
+
+        return o;
+    }
+
     private static JsonObject webglTransform(Replay r, int cursor, int ri)
     {
         JsonObject t = new JsonObject();
@@ -5084,6 +5822,10 @@ public class EditorBridge implements IHtmlBridge
             t.addProperty("ry", 0F);
             t.addProperty("rp", 0F);
         }
+
+        /* Uniform scale, driven by the viewport gizmo's scale handle. An empty
+         * channel means an older save (or a replay nobody scaled yet) -> 1. */
+        t.addProperty("sc", r.keyframes.scale.isEmpty() ? 1F : r.keyframes.scale.interpolate(cursor).floatValue());
 
         return t;
     }
@@ -5116,10 +5858,11 @@ public class EditorBridge implements IHtmlBridge
         }
 
         MCEFUI.injectScript("window.bbsGlSetTransforms && window.bbsGlSetTransforms(" + arr + "," + cursor + ");");
+        MCEFUI.injectScript("window.bbsGlSetCam && window.bbsGlSetCam(" + webglCameraPose(film, cursor) + ");");
     }
 
-    /** 预览区 gizmo 写回：把角色的世界坐标(方块单位)与朝向(度)以关键帧形式插在播放头。
-     *  x/y/z/yaw/pitch 任一字段存在才写该通道；commit=true 时落盘并刷新编辑器，
+    /** 预览区 gizmo 写回：把角色的世界坐标(方块单位)/朝向(度)/缩放以关键帧形式插在播放头。
+     *  x/y/z/yaw/pitch/scale 任一字段存在才写该通道；commit=true 时落盘并刷新编辑器，
      *  否则只插关键帧并推变换（用于拖拽中实时预览，避免每帧刷新 UI 污染撤销栈）。 */
     private static void pushWebglActorPos(UIFilmPanel panel, JsonObject req)
     {
@@ -5138,10 +5881,8 @@ public class EditorBridge implements IHtmlBridge
 
         Replay replay = film.replays.getList().get(ri);
 
-        if (!(replay.form.get() instanceof ModelForm))
-        {
-            return;
-        }
+        /* 任意形态的角色都能拖（位置/朝向关键帧与形态无关；原来只允许 ModelForm，
+         * 导致生物/方块/粒子角色在画布上拖不动）。 */
 
         int tick = panel.getCursor();
         boolean commit = req.has("commit") && req.get("commit").getAsBoolean();
@@ -5155,18 +5896,64 @@ public class EditorBridge implements IHtmlBridge
             if (req.has("z")) r.keyframes.z.insert(tick, req.get("z").getAsDouble());
             if (req.has("yaw")) r.keyframes.yaw.insert(tick, req.get("yaw").getAsDouble());
             if (req.has("pitch")) r.keyframes.pitch.insert(tick, req.get("pitch").getAsDouble());
+
+            /* 缩放（手柄的「角度」档）。夹住上下限，避免拖成 0 或负数把模型翻没。 */
+            if (req.has("scale"))
+            {
+                double sc = req.get("scale").getAsDouble();
+
+                r.keyframes.scale.insert(tick, Math.max(0.05D, Math.min(16D, sc)));
+            }
         });
 
         pushWebglTransforms(panel);
 
         if (commit)
         {
+            /* 提交编辑后回推检视面板，让变换输入即时反映落帧值（规范 §3.5 方案 A） */
+            pushActorInspector(panel, replay.getId(), ri);
             refreshHtml();
         }
     }
 
     /** 把环境推给页面：时间(来自播放头 tick)、雾色、可选光影包、可用生物列表，
      *  并注入已注册的模组插件 JS（模组借此拿到"大接口"改写渲染）。 */
+    /** 最近修改过的存档名（新建场景对话框的世界下拉默认值）。 */
+    private static String defaultWorldName()
+    {
+        try
+        {
+            java.io.File saves = new java.io.File(
+                net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().toFile(), "saves");
+            java.io.File[] dirs = saves.listFiles(java.io.File::isDirectory);
+
+            if (dirs == null)
+            {
+                return "";
+            }
+
+            java.io.File best = null;
+            long bestM = -1L;
+
+            for (java.io.File d : dirs)
+            {
+                long m = new java.io.File(d, "level.dat").lastModified();
+
+                if (m > bestM)
+                {
+                    bestM = m;
+                    best = d;
+                }
+            }
+
+            return best == null ? "" : best.getName();
+        }
+        catch (Throwable t)
+        {
+            return "";
+        }
+    }
+
     private static void pushWebglEnv(UIFilmPanel panel)
     {
         JsonObject env = new JsonObject();
@@ -5177,10 +5964,15 @@ public class EditorBridge implements IHtmlBridge
         if (WEBGL_LAST_ENV.has("time")) time = WEBGL_LAST_ENV.get("time").getAsFloat();
         env.addProperty("time", time);
 
+        /* 云图（原版 textures/environment/clouds.png，256×256，每像素 = 1 个 12 格的云单元）。
+           注：泠沟定稿 —— 预览不渲染世界中本来就有的方块地形，
+           但天空/云/光照这些环境要有，所以云图在这里推。 */
+        env.addProperty("clouds", textureDataUrl("minecraft:environment/clouds", ACTIVE_PACKS));
+
         // 还原用户此前在面板里改过的渲染偏好（太阳/环境光/雾/光影包/生物转发等）
         for (String k : new String[]{"sun", "amb", "fog", "fogColor", "activePack", "pack",
                 "creatureIndex", "creatureScale", "creatureRot", "creatureTint", "creatureTintColor",
-                "vign", "tone", "bloom"})
+                "tone", "bloom"})
         {
             if (WEBGL_LAST_ENV.has(k)) env.add(k, WEBGL_LAST_ENV.get(k));
         }
@@ -5237,7 +6029,6 @@ public class EditorBridge implements IHtmlBridge
         o.addProperty("fog", l.fog);
         o.addProperty("fogOn", l.fogOn);
         o.addProperty("shadow", l.shadow);
-        o.addProperty("vign", l.vign);
         o.addProperty("tone", l.tone);
         o.addProperty("bloom", l.bloom);
         o.addProperty("pack", l.pack);
@@ -5249,6 +6040,82 @@ public class EditorBridge implements IHtmlBridge
      * 场景属性：把默认光照 + 属性轨列表（可多条，每条带关键帧与缓动）推给网页。
      * 网页据此在时间轴最上面渲染"场景属性"轨，并按播放头缓动插值驱动 WebGL 预览。
      */
+    /** 网页端 MediaRecorder 录下的 WebM（data URL）落盘到视频目录。 */
+    private static void handleExportVideo(JsonObject req)
+    {
+        try
+        {
+            String data = req.get("data").getAsString();
+            int comma = data.indexOf(',');
+
+            if (comma < 0)
+            {
+                return;
+            }
+
+            byte[] bytes = java.util.Base64.getDecoder().decode(data.substring(comma + 1));
+            String name = req.has("name") ? req.get("name").getAsString() : "bbs_export";
+
+            name = name.replaceAll("[^A-Za-z0-9_\\-]", "_");
+
+            java.io.File dir = lingfeng.bbsnext.client.BBSRendering.getVideoFolder();
+            dir.mkdirs();
+
+            java.io.File out = new java.io.File(dir, name + ".webm");
+            java.nio.file.Files.write(out.toPath(), bytes);
+
+            BBSMod.LOGGER.info("[EditorBridge] video exported: {} ({} KB)", out, bytes.length / 1024);
+            MCEFUI.injectScript("window.__bbsExportDone && window.__bbsExportDone(" + GSON.toJson(out.getName()) + ");");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] exportVideo failed", t);
+        }
+    }
+
+    /** 场景绑定的材质包栈（顺序 = 优先级）。改名/排序后立即重取方块纹理。 */
+    private static void setScenePacks(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager mgr = SceneManager.get();
+        Scene scene = mgr == null ? null : mgr.getCurrent();
+
+        if (scene == null)
+        {
+            return;
+        }
+
+        java.util.List<String> oldPacks = new java.util.ArrayList<>(scene.packs);
+        scene.packs.clear();
+
+        if (req.has("packs") && req.get("packs").isJsonArray())
+        {
+            for (com.google.gson.JsonElement e : req.getAsJsonArray("packs"))
+            {
+                String s = e.getAsString().trim();
+
+                if (!s.isEmpty())
+                {
+                    scene.packs.add(s);
+                }
+            }
+        }
+
+        mgr.saveIndex();
+        setActivePacks(scene.packs);
+        pushSceneLight(scene);
+
+        /* 材质包栈变化才重推世界：换包后块纹理须重读，否则已在画面的方块仍显示旧包。 */
+        boolean packsChanged = oldPacks.size() != scene.packs.size();
+        if (!packsChanged)
+        {
+            for (int i = 0; i < oldPacks.size(); i++)
+            {
+                if (!java.util.Objects.equals(oldPacks.get(i), scene.packs.get(i))) { packsChanged = true; break; }
+            }
+        }
+        if (packsChanged) pushWebglWorld(panel);
+    }
+
     private static void pushSceneLight(Scene scene)
     {
         /* 绝不抛出：推场景属性失败不能连累新建/打开场景的 UI 刷新。 */
@@ -5289,6 +6156,20 @@ public class EditorBridge implements IHtmlBridge
 
         o.add("tracks", tracks);
 
+        /* 场景材质包栈（顺序 = 优先级）交给页面编辑 */
+        JsonArray scenePacks = new JsonArray();
+
+        if (scene != null && scene.packs != null)
+        {
+            for (String p : scene.packs)
+            {
+                scenePacks.add(p);
+            }
+        }
+
+        o.add("packs", scenePacks);
+        MCEFUI.injectScript("window.bbsScenePacks=" + scenePacks + ";window.__syncPacks&&window.__syncPacks();");
+
         JsonArray packs = new JsonArray();
         packs.add(webglPack("vanilla", "原版 Vanilla"));
         packs.add(webglPack("golden", "黄金时刻"));
@@ -5297,10 +6178,566 @@ public class EditorBridge implements IHtmlBridge
         o.addProperty("activePack", l.pack);
 
         MCEFUI.injectScript("window.bbsGlSetSceneLight && window.bbsGlSetSceneLight(" + o + ");");
+
+        /* 逐帧材质包轨一并推给页面（场景打开/改动后页面都要重新渲染材质包轨）。 */
+        pushScenePackKeys(scene);
         }
         catch (Throwable t)
         {
             BBSMod.LOGGER.error("[EditorBridge] pushSceneLight failed (ignored)", t);
+        }
+    }
+
+    /** 把场景的逐帧材质包轨推给页面（window.bbsGlSetScenePackKeys）。 */
+    private static void pushScenePackKeys(Scene scene)
+    {
+        try
+        {
+            if (scene == null) return;
+            scene.ensurePackTracks();
+
+            JsonObject o = new JsonObject();
+            JsonArray tracks = new JsonArray();
+
+            for (Scene.PackTrack t : scene.packTracks)
+            {
+                JsonObject to = new JsonObject();
+                to.addProperty("name", t.name == null ? "材质包" : t.name);
+
+                JsonArray ks = new JsonArray();
+
+                for (Scene.PackKeyframe k : t.keys)
+                {
+                    JsonObject ko = new JsonObject();
+                    ko.addProperty("tick", k.tick);
+
+                    JsonArray pa = new JsonArray();
+                    java.util.List<String> pl = (k.packs == null) ? java.util.Collections.<String>emptyList() : k.packs;
+                    for (String p : pl) pa.add(p);
+                    ko.add("packs", pa);
+
+                    ks.add(ko);
+                }
+
+                to.add("keys", ks);
+                tracks.add(to);
+            }
+
+            o.add("tracks", tracks);
+            MCEFUI.injectScript("window.bbsGlSetScenePackKeys && window.bbsGlSetScenePackKeys(" + o + ");");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] pushScenePackKeys failed (ignored)", t);
+        }
+    }
+
+    /** 把角色的属性注册表当前值 + 关键帧轨推给页面，并触发检视面板重渲染。ri 由调用方给出。 */
+    private static void pushActorInspector(UIFilmPanel panel, String actorId, int ri)
+    {
+        try
+        {
+            ActorDefinition def = (actorId != null && !actorId.isEmpty()) ? ActorLibrary.find(actorId) : null;
+            JsonObject vals = new JsonObject();
+
+            /* 角色自身的基础属性（名称/开关/图层）+ 当前游标下的方块坐标变换，
+             * 让检视面板选谁都有内容、且变换可直接编辑/关键帧（规范 §3.5/§3.6 方案 A）。
+             * 变换用方块单位（与 setActorPos 同一套），不是预览用的网页坐标。 */
+            JsonObject meta = new JsonObject();
+            JsonObject tr = new JsonObject();
+            JsonObject chans = new JsonObject();
+            Film film = panel == null ? null : panel.getData();
+            Replay replay = (film != null && ri >= 0 && ri < film.replays.getList().size()) ? film.replays.getList().get(ri) : null;
+
+            if (replay != null)
+            {
+                meta.addProperty("label", replay.getName());
+                meta.addProperty("enabled", replay.enabled.get());
+                meta.addProperty("shadow", replay.shadow.get());
+                meta.addProperty("fp", replay.fp.get());
+
+                int cursor = panel == null ? 0 : panel.getCursor();
+
+                tr.addProperty("x", (float) (replay.keyframes.x.isEmpty() ? 0D : replay.keyframes.x.interpolate(cursor)));
+                tr.addProperty("y", (float) (replay.keyframes.y.isEmpty() ? 0D : replay.keyframes.y.interpolate(cursor)));
+                tr.addProperty("z", (float) (replay.keyframes.z.isEmpty() ? 0D : replay.keyframes.z.interpolate(cursor)));
+                tr.addProperty("yaw", (float) (replay.keyframes.yaw.isEmpty() ? 0D : replay.keyframes.yaw.interpolate(cursor)));
+                tr.addProperty("pitch", (float) (replay.keyframes.pitch.isEmpty() ? 0D : replay.keyframes.pitch.interpolate(cursor)));
+                tr.addProperty("scale", replay.keyframes.scale.isEmpty() ? 1F : (float) replay.keyframes.scale.interpolate(cursor).floatValue());
+
+                /* 每个变换通道的关键帧明细（tick / 值 / 缓动 / 贝塞尔切线）。
+                 * 检视面板据此判 ◆ 三态，曲线编辑器直接读写，不再二次往返。 */
+                putChannel(chans, "x", replay.keyframes.x, cursor);
+                putChannel(chans, "y", replay.keyframes.y, cursor);
+                putChannel(chans, "z", replay.keyframes.z, cursor);
+                putChannel(chans, "yaw", replay.keyframes.yaw, cursor);
+                putChannel(chans, "pitch", replay.keyframes.pitch, cursor);
+                putChannel(chans, "scale", replay.keyframes.scale, cursor);
+            }
+
+            if (def != null && def.config != null)
+            {
+                MapType moduleBag = def.config.getMap("module");
+
+                for (String mid : moduleBag.keys())
+                {
+                    MapType modMap = moduleBag.getMap(mid);
+
+                    if (modMap == null)
+                    {
+                        continue;
+                    }
+
+                    for (String k : modMap.keys())
+                    {
+                        BaseType bv = modMap.get(k);
+
+                        if (bv != null)
+                        {
+                            vals.add(k, toJsonElement(bv));
+                        }
+                    }
+                }
+
+                MapType actorProps = def.config.getMap("actorProps");
+
+                for (String k : actorProps.keys())
+                {
+                    BaseType bv = actorProps.get(k);
+
+                    if (bv != null && !vals.has(k))
+                    {
+                        vals.add(k, toJsonElement(bv));
+                    }
+                }
+            }
+
+            JsonObject o = new JsonObject();
+            o.addProperty("ri", ri);
+            o.addProperty("actorId", actorId == null ? "" : actorId);
+            o.add("values", vals);
+            o.add("transform", tr);
+            o.add("meta", meta);
+            o.add("channels", chans);
+            MCEFUI.injectScript("window.bbsGlSetActorProps && window.bbsGlSetActorProps(" + o + ");");
+            MCEFUI.injectScript("window.bbsGlSetProperties && window.bbsGlSetProperties(" + PropertyRegistry.toJson() + ");");
+
+            Scene scene = SceneManager.get() == null ? null : SceneManager.get().getCurrent();
+            pushActorProps(scene);
+
+            MCEFUI.injectScript("if(window.renderInspector) renderInspector(window.bbsState);");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] pushActorInspector failed (ignored)", t);
+        }
+    }
+
+    /**
+     * 把一个 double 关键帧通道序列化成 {keys:[{tick,value,interp,v1..v4,lx,ly,rx,ry}], index, has}。
+     *
+     * index 是游标所在关键帧的下标（-1 表示当前 tick 无帧），前端据此渲染 ◆ 三态与曲线编辑器。
+     * 缓动与切线都是引擎原生字段（Keyframe.interp / Keyframe.lx..ry），直接读写即可生效。
+     */
+    private static void putChannel(JsonObject out, String id, KeyframeChannel<Double> ch, int cursor)
+    {
+        JsonObject o = new JsonObject();
+        JsonArray keys = new JsonArray();
+        List<Keyframe<Double>> list = ch.getKeyframes();
+
+        for (Keyframe<Double> kf : list)
+        {
+            JsonObject k = new JsonObject();
+            Interpolation interp = kf.getInterpolation();
+
+            k.addProperty("tick", kf.getTick());
+            k.addProperty("value", kf.getValue() == null ? 0D : kf.getValue().doubleValue());
+            k.addProperty("interp", interp == null ? "linear" : interp.getKey());
+            k.addProperty("v1", interp == null ? 0D : interp.getV1());
+            k.addProperty("v2", interp == null ? 0D : interp.getV2());
+            k.addProperty("v3", interp == null ? 0D : interp.getV3());
+            k.addProperty("v4", interp == null ? 0D : interp.getV4());
+            k.addProperty("lx", kf.lx);
+            k.addProperty("ly", kf.ly);
+            k.addProperty("rx", kf.rx);
+            k.addProperty("ry", kf.ry);
+            keys.add(k);
+        }
+
+        o.add("keys", keys);
+
+        int index = -1;
+
+        for (int i = 0; i < list.size(); i++)
+        {
+            if ((int) list.get(i).getTick() == cursor)
+            {
+                index = i;
+                break;
+            }
+        }
+
+        o.addProperty("index", index);
+        o.addProperty("has", !list.isEmpty());
+        out.add(id, o);
+    }
+
+    /** 把场景的角色属性关键帧轨推给页面（window.bbsGlSetActorPropKeys）。 */
+    private static void pushActorProps(Scene scene)
+    {
+        try
+        {
+            if (scene == null)
+            {
+                return;
+            }
+
+            scene.ensureActorPropTracks();
+
+            JsonObject o = new JsonObject();
+            JsonArray tracks = new JsonArray();
+
+            for (Scene.ActorPropTrack t : scene.actorPropTracks)
+            {
+                JsonObject to = new JsonObject();
+                to.addProperty("ri", t.ri);
+                to.addProperty("key", t.key == null ? "" : t.key);
+
+                JsonArray ks = new JsonArray();
+
+                for (Scene.ActorPropKeyframe k : t.keys)
+                {
+                    JsonObject ko = new JsonObject();
+                    ko.addProperty("tick", k.tick);
+                    ko.addProperty("value", k.value);
+                    ks.add(ko);
+                }
+
+                to.add("keys", ks);
+                tracks.add(to);
+            }
+
+            o.add("tracks", tracks);
+            MCEFUI.injectScript("window.bbsGlSetActorPropKeys && window.bbsGlSetActorPropKeys(" + o + ");");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] pushActorProps failed (ignored)", t);
+        }
+    }
+
+    /** 检视面板改了某属性的静态值：写回角色 config 的 module.<id>.<key>（或 actorProps.<key>），落盘并回推。 */
+    private static void setActorProp(UIFilmPanel panel, JsonObject req)
+    {
+        String actorId = req.has("actorId") ? req.get("actorId").getAsString() : null;
+        String key = req.has("key") ? req.get("key").getAsString() : null;
+
+        if (actorId == null || actorId.isEmpty() || key == null || key.isEmpty() || !req.has("value"))
+        {
+            return;
+        }
+
+        ActorDefinition def = ActorLibrary.find(actorId);
+
+        if (def == null || def.config == null)
+        {
+            return;
+        }
+
+        JsonObject spec = PropertyRegistry.specForKey(key);
+        String moduleId = (spec != null && spec.has("module")) ? spec.get("module").getAsString() : null;
+
+        BaseType value = parsePropValue(req, spec);
+
+        if (value == null)
+        {
+            return;
+        }
+
+        if (moduleId != null && !moduleId.isEmpty())
+        {
+            MapType moduleBag = def.config.getMap("module");
+            MapType target = moduleBag.getMap(moduleId);
+            target.put(key, value);
+            moduleBag.put(moduleId, target);
+            def.config.put("module", moduleBag);
+        }
+        else
+        {
+            MapType actorProps = def.config.getMap("actorProps");
+            actorProps.put(key, value);
+            def.config.put("actorProps", actorProps);
+        }
+
+        ActorLibrary.save(def);
+
+        int ri = -1;
+
+        if (panel != null)
+        {
+            Film f = panel.getData();
+            ri = f == null ? -1 : replayIndexById(f, actorId);
+        }
+
+            pushActorInspector(panel, actorId, ri);
+        }
+
+    /** 在指定角色的属性轨 tick 处落/覆盖一帧关键帧。 */
+    private static void actorPropKeyMove(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
+
+        if (scene == null)
+        {
+            return;
+        }
+
+        int ri = req.has("ri") ? req.get("ri").getAsInt() : -1;
+        String key = req.has("key") ? req.get("key").getAsString() : null;
+        int tick = req.has("tick") ? req.get("tick").getAsInt() : -1;
+
+        if (ri < 0 || key == null || key.isEmpty() || tick < 0)
+        {
+            return;
+        }
+
+        float value = req.has("value") ? req.get("value").getAsFloat() : 0F;
+
+        scene.setActorPropKeyframe(ri, key, tick, value);
+        scenes.saveIndex();
+        pushActorProps(scene);
+    }
+
+    /** 检视面板「基础」组：改角色自身属性（名称/启用/阴影/第一人称/图层）。
+     *  与动作编辑器解耦，按 ri 直接定位 Replay，落盘并刷新检视面板（规范 §3.5 方案 A）。 */
+    private static void setActorMeta(UIFilmPanel panel, JsonObject req)
+    {
+        int ri = req.has("ri") ? req.get("ri").getAsInt() : -1;
+        String key = req.has("key") ? req.get("key").getAsString() : null;
+
+        if (ri < 0 || key == null || key.isEmpty() || !req.has("value"))
+        {
+            return;
+        }
+
+        Film f = panel.getData();
+
+        if (f == null || ri < 0 || ri >= f.replays.getList().size())
+        {
+            return;
+        }
+
+        Replay r = f.replays.getList().get(ri);
+
+        BaseValue.edit(f, ff ->
+        {
+            Replay rr = ff.replays.getList().get(ri);
+
+            switch (key)
+            {
+                case "label":
+                    rr.label.set(req.get("value").getAsString());
+                    break;
+                case "enabled":
+                    rr.enabled.set(req.get("value").getAsBoolean());
+                    break;
+                case "shadow":
+                    rr.shadow.set(req.get("value").getAsBoolean());
+                    break;
+                case "fp":
+                    rr.fp.set(req.get("value").getAsBoolean());
+                    break;
+                default:
+                    break;
+            }
+        });
+
+        panel.save();
+        pushActorInspector(panel, r.getId(), ri);
+    }
+
+    /** 删除指定角色属性轨 tick 处的关键帧。 */
+    private static void actorPropKeyDelete(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
+
+        if (scene == null)
+        {
+            return;
+        }
+
+        int ri = req.has("ri") ? req.get("ri").getAsInt() : -1;
+        String key = req.has("key") ? req.get("key").getAsString() : null;
+        int tick = req.has("tick") ? req.get("tick").getAsInt() : -1;
+
+        if (ri < 0 || key == null || key.isEmpty() || tick < 0)
+        {
+            return;
+        }
+
+        scene.removeActorPropKeyframe(ri, key, tick);
+        scenes.saveIndex();
+        pushActorProps(scene);
+    }
+
+    /** 取某页的持久化 layout（覆盖默认 schema）。优先用户文件 bbs_editor/pages/<id>.layout.json，
+     *  其次脚本页注册表（PluginAPI.definePage 已存），都没有回 null。结果推给页面经 window.bbsSetPageLayout 应用。 */
+    private static void getPageLayout(UIFilmPanel panel, JsonObject req)
+    {
+        if (!req.has("id"))
+        {
+            return;
+        }
+
+        String id = req.get("id").getAsString();
+        String json = null;
+        File file = pageLayoutFile(id);
+
+        try
+        {
+            if (file.exists())
+            {
+                json = new String(java.nio.file.Files.readAllBytes(file.toPath()), java.nio.charset.StandardCharsets.UTF_8).trim();
+
+                if (json.isEmpty())
+                {
+                    json = null;
+                }
+            }
+            else
+            {
+                json = PluginAPI.getPageLayout(id);
+            }
+        }
+        catch (Exception e)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] getPageLayout failed (ignored): " + e.getMessage());
+        }
+
+        String layoutJson = (json == null) ? "null" : com.google.gson.JsonParser.parseString(json).toString();
+        String idJson = new com.google.gson.Gson().toJson(id);
+        MCEFUI.injectScript("window.bbsSetPageLayout && window.bbsSetPageLayout(" + idJson + ", " + layoutJson + ");");
+    }
+
+    /** 写入/清除某页的持久化 layout。layout 为 null/空则删除覆盖文件（回落默认 schema）。 */
+    private static void setPageLayout(UIFilmPanel panel, JsonObject req)
+    {
+        if (!req.has("id"))
+        {
+            return;
+        }
+
+        String id = req.get("id").getAsString();
+        File file = pageLayoutFile(id);
+        JsonElement layout = req.has("layout") ? req.get("layout") : null;
+
+        try
+        {
+            if (layout == null || layout.isJsonNull()
+                || (layout.isJsonPrimitive() && layout.getAsString().isEmpty()))
+            {
+                if (file.exists() && !file.delete())
+                {
+                    BBSMod.LOGGER.warn("[EditorBridge] setPageLayout: 无法删除 " + file);
+                }
+
+                return;
+            }
+
+            File parent = file.getParentFile();
+
+            if (parent != null && !parent.exists() && !parent.mkdirs())
+            {
+                BBSMod.LOGGER.warn("[EditorBridge] setPageLayout: 无法创建目录 " + parent);
+            }
+
+            java.nio.file.Files.write(file.toPath(), layout.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        catch (Exception e)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] setPageLayout failed (ignored): " + e.getMessage());
+        }
+    }
+
+    private static File pageLayoutFile(String id)
+    {
+        return new File(net.fabricmc.loader.api.FabricLoader.getInstance().getGameDir().toFile(), "bbs_editor/pages/" + id + ".layout.json");
+    }
+
+    /** 把 BaseType 标量/列表转成推给页面用的 JSON 元素（数值→number，字符串→string，vec3→数组）。 */
+    private static JsonElement toJsonElement(BaseType bv)
+    {
+        if (BaseType.isList(bv))
+        {
+            ListType list = (ListType) bv;
+            JsonArray arr = new JsonArray();
+
+            for (BaseType e : list)
+            {
+                arr.add(e.asNumeric().floatValue());
+            }
+
+            return arr;
+        }
+
+        if (BaseType.isString(bv))
+        {
+            return new JsonPrimitive(((StringType) bv).value);
+        }
+
+        if (BaseType.isNumeric(bv))
+        {
+            return new JsonPrimitive(bv.asNumeric().floatValue());
+        }
+
+        return new JsonPrimitive(0F);
+    }
+
+    /** 把请求里的 value 按属性类型解析成 BaseType（失败返回 null）。 */
+    private static BaseType parsePropValue(JsonObject req, JsonObject spec)
+    {
+        if (!req.has("value"))
+        {
+            return null;
+        }
+
+        JsonElement ve = req.get("value");
+        String type = (spec != null && spec.has("type")) ? spec.get("type").getAsString() : "float";
+
+        switch (type)
+        {
+            case "int":
+                return new IntType(ve.getAsInt());
+            case "bool":
+                return new ByteType((byte) (ve.getAsBoolean() ? 1 : 0));
+            case "string":
+            case "color":
+            case "enum":
+                return new StringType(ve.getAsString());
+            case "vec3":
+            {
+                ListType list = new ListType();
+
+                if (ve.isJsonArray())
+                {
+                    for (JsonElement e : ve.getAsJsonArray())
+                    {
+                        list.add(new FloatType(e.getAsFloat()));
+                    }
+                }
+                else
+                {
+                    list.add(new FloatType(0F));
+                    list.add(new FloatType(0F));
+                    list.add(new FloatType(0F));
+                }
+
+                return list;
+            }
+            default:
+                return new FloatType(ve.getAsFloat());
         }
     }
 
@@ -5336,7 +6773,6 @@ public class EditorBridge implements IHtmlBridge
         if (req.has("fog")) ls.fog = req.get("fog").getAsFloat();
         if (req.has("fogOn")) ls.fogOn = req.get("fogOn").getAsBoolean();
         if (req.has("shadow")) ls.shadow = req.get("shadow").getAsBoolean();
-        if (req.has("vign")) ls.vign = req.get("vign").getAsBoolean();
         if (req.has("tone")) ls.tone = req.get("tone").getAsBoolean();
         if (req.has("bloom")) ls.bloom = req.get("bloom").getAsBoolean();
         if (req.has("pack")) ls.pack = req.get("pack").getAsString();
@@ -5483,145 +6919,516 @@ public class EditorBridge implements IHtmlBridge
         pushSceneLight(scene);
     }
 
+    /** 逐帧材质包轨回调：把改动写入指定轨（默认第 0 条"材质包"轨）的关键帧并落盘。 */
+    private static void setScenePackKeys(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
 
-    /** 读取当前场景绑定的世界(Scene.background)地形，生成高度场地形网格推给页面。
-     *  纯解析 .mca 区域文件 + 区块 NBT（1.18+ Anvil：sections[].block_states.palette/data），
-     *  不进世界、不依赖 RegionFile 的易变 API。整段包在 try/catch：任何失败都降级发空世界，绝不崩游戏。 */
+        if (scene == null)
+        {
+            return;
+        }
+
+        scene.ensurePackTracks();
+
+        int track = req.has("track") ? req.get("track").getAsInt() : 0;
+        Scene.PackTrack t = scene.packTrack(track);
+
+        if (t == null)
+        {
+            return;
+        }
+
+        java.util.List<String> packs = new java.util.ArrayList<>();
+
+        if (req.has("packs") && req.get("packs").isJsonArray())
+        {
+            for (com.google.gson.JsonElement e : req.getAsJsonArray("packs"))
+            {
+                String s = e.getAsString().trim();
+
+                if (!s.isEmpty())
+                {
+                    packs.add(s);
+                }
+            }
+        }
+
+        boolean key = req.has("key") && req.get("key").getAsBoolean();
+        int tick = req.has("tick") ? req.get("tick").getAsInt() : -1;
+
+        if (key && tick >= 0)
+        {
+            Scene.PackKeyframe found = null;
+
+            for (Scene.PackKeyframe k : t.keys)
+            {
+                if (k.tick == tick)
+                {
+                    found = k;
+                    break;
+                }
+            }
+
+            if (found == null)
+            {
+                found = new Scene.PackKeyframe();
+                found.tick = tick;
+                t.keys.add(found);
+            }
+
+            found.packs = packs;
+            t.keys.sort((a, b) -> Integer.compare(a.tick, b.tick));
+        }
+
+        scenes.saveIndex();
+        pushScenePackKeys(scene);
+    }
+
+    /** 拖动材质包关键帧：把指定轨 tick=from 的键帧移到 tick=to（目标已有则覆盖），落盘并回推。 */
+    private static void packKeyMove(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
+
+        if (scene == null)
+        {
+            return;
+        }
+
+        scene.ensurePackTracks();
+
+        Scene.PackTrack t = scene.packTrack(req.has("track") ? req.get("track").getAsInt() : 0);
+
+        if (t == null)
+        {
+            return;
+        }
+
+        int from = req.has("from") ? req.get("from").getAsInt() : -1;
+        int to = req.has("to") ? req.get("to").getAsInt() : -1;
+
+        if (from < 0 || to < 0 || from == to)
+        {
+            return;
+        }
+
+        Scene.PackKeyframe src = null;
+
+        for (Scene.PackKeyframe k : t.keys)
+        {
+            if (k.tick == from)
+            {
+                src = k;
+                break;
+            }
+        }
+
+        if (src == null)
+        {
+            return;
+        }
+
+        final int target = to;
+
+        t.keys.removeIf(k -> k.tick == target);
+        src.tick = to;
+        t.keys.sort((a, b) -> Integer.compare(a.tick, b.tick));
+
+        scenes.saveIndex();
+        pushScenePackKeys(scene);
+    }
+
+    /** 删除指定轨 tick 处的材质包关键帧，落盘并回推。 */
+    private static void packKeyDelete(UIFilmPanel panel, JsonObject req)
+    {
+        SceneManager scenes = SceneManager.get();
+        Scene scene = scenes == null ? null : scenes.getCurrent();
+
+        if (scene == null)
+        {
+            return;
+        }
+
+        scene.ensurePackTracks();
+
+        Scene.PackTrack t = scene.packTrack(req.has("track") ? req.get("track").getAsInt() : 0);
+
+        if (t == null)
+        {
+            return;
+        }
+
+        int tick = req.has("tick") ? req.get("tick").getAsInt() : -1;
+
+        if (tick < 0)
+        {
+            return;
+        }
+
+        final int target = tick;
+
+        if (!t.keys.removeIf(k -> k.tick == target))
+        {
+            return;
+        }
+
+        scenes.saveIndex();
+        pushScenePackKeys(scene);
+    }
+
+    /** 场景没绑世界时的默认世界：挑最近改过的存档（= 上次玩过的那个）。 */
+
+    /** 存档里的地形目录。MC 26.2 把 region 搬到了 {@code dimensions/<ns>/<dim>/region}，
+     *  只有老布局才直接在存档根下 —— 两种都要认，否则一个有几十 MB、装着好几个 .mca 的
+     *  存档会被判成"没有 region"，预览就只剩一个网格。
+     *
+     *  @return 含 .mca 的那个目录，没有则 null */
+    private static java.nio.file.Path resolveRegionDir(java.nio.file.Path saveDir)
+    {
+        if (saveDir == null)
+        {
+            return null;
+        }
+
+        java.nio.file.Path modern = saveDir.resolve("dimensions/minecraft/overworld/region");
+
+        if (java.nio.file.Files.isDirectory(modern))
+        {
+            return modern;
+        }
+
+        java.nio.file.Path legacy = saveDir.resolve("region");
+
+        return java.nio.file.Files.isDirectory(legacy) ? legacy : null;
+    }
+
+    private static boolean hasRegion(File saveDir)
+    {
+        return saveDir != null && resolveRegionDir(saveDir.toPath()) != null;
+    }
+
+    /** 世界名 → 存档目录（含 region 才算数）；两步解析，避免只认 getBaseDir 的路径假设。 */
+
+    /* ---------- 区块读取：交给 MC 自己的 RegionFile，不手写 .mca ---------- */
+
+    /** 按区域目录缓存的区块读取器。只有区域目录变了（换世界）才关掉旧的、建新的 ——
+     *  既不漏文件句柄，也不必把整段扫描逻辑包进 try/finally。 */
+    private static RegionFileStorage regionStorage;
+    private static java.nio.file.Path regionStorageDir;
+
+    private static RegionFileStorage regionStorage(java.nio.file.Path regionDir)
+    {
+        if (regionStorage != null && regionDir.equals(regionStorageDir))
+        {
+            return regionStorage;
+        }
+
+        closeRegionStorage();
+
+        java.nio.file.Path levelPath = regionDir.getParent();
+        String level = levelPath == null || levelPath.getFileName() == null
+            ? "world" : levelPath.getFileName().toString();
+
+        regionStorage = new RegionFileStorage(new RegionStorageInfo(level, Level.OVERWORLD, "chunk"), regionDir, true);
+        regionStorageDir = regionDir;
+
+        return regionStorage;
+    }
+
+    private static void closeRegionStorage()
+    {
+        if (regionStorage != null)
+        {
+            try
+            {
+                regionStorage.close();
+            }
+            catch (Throwable ignored)
+            {
+            }
+
+            regionStorage = null;
+            regionStorageDir = null;
+        }
+    }
+
+    /* ---------- 缺失区块：用游戏里正在跑的那个世界的生成器现算 ---------- */
+
+    /** 缺失区块的生成器上下文：只在「游戏里已经加载了一个世界」时可用。
+     *
+     *  <p>世界生成要动态注册表（biome / noise / density function），那些东西只在
+     *  加载过世界之后才存在 —— 单人游戏的集成服务端一定在（编辑器又总是从游戏里
+     *  打开的），所以直接问它要 {@code ChunkGenerator} 和 {@code RandomState}：
+     *  seed、噪声设置、群系全部跟这个世界自己一致。标题屏那种还没加载世界的
+     *  情况拿不到，那就只读存档，不硬凑。
+     *
+     *  <p>**只用 `getBaseHeight` + 群系现算，绝不调 `getChunk`** —— 那会把区块
+     *  真的生成进内存、随后可能被自动存盘，等于改他的存档。 */
+    private static boolean genFromServer;
+
+    /* ---------- 标题屏那条路：按 WorldLoader 的做法现场加载一份 worldgen 注册表 ---------- */
+
+    /** 没有集成服务端时（标题屏直接打开编辑器）用的注册表。
+     *  照抄 {@code WorldLoader.load} 的前两步：用 SERVER_DATA 打开同一批数据包 →
+     *  先加载 {@code WORLDGEN_REGISTRIES}，再把这一层当上下文去加载
+     *  {@code DIMENSION_REGISTRIES}（LevelStem 在后者里）。vanilla 客户端 jar 自带
+     *  {@code data/minecraft/worldgen/**}，所以不需要服务端在场。
+     *  读几千个 JSON 要几百毫秒到几秒 → 放后台线程，好了由下一次 pushWebglWorld 取用。 */
+    private static HolderLookup.Provider datapackWorldgen;
+
+    /** 现算列的地表方块名。真正的地表规则在 SurfaceRules 里（那要真生成区块才算得出来），
+     *  这里按群系归类给一个足够接近的结果 —— 反正这些列本来就没有存档数据可比。 */
+
+    /* ---------- 渲染层：抄 MC 的 ChunkSectionLayer ---------- */
+    /* MC 26.2 只有三层（老的 CUTOUT_MIPPED 已合并掉）：
+     *   SOLID       不透明
+     *   CUTOUT      alpha 裁剪（阈值 0.1）—— 树叶 / 草花 / 门 / 栏杆 / 铁轨
+     *   TRANSLUCENT 混合 —— 水 / 岩浆 / 玻璃族 / 冰族
+     * 层是从每个 quad 自己的 materialInfo().layer() 来的（SectionCompiler:65），
+     * 而层的内容在模型烘制时就定死了。我们这里按方块名归一，够用且不用加载模型。 */
+
+    private static final java.util.Set<String> LAYER_TRANSLUCENT = java.util.Set.of(
+        "water", "lava", "ice", "packed_ice", "blue_ice", "frosted_ice",
+        "glass", "tinted_glass", "glass_pane", "slime_block", "honey_block",
+        "nether_portal", "end_portal", "end_gateway", "bubble_column");
+
+    private static final java.util.Set<String> LAYER_CUTOUT = java.util.Set.of(
+        "short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "sugar_cane", "kelp",
+        "seagrass", "bamboo", "cobweb", "tripwire", "lily_pad", "torch", "wall_torch",
+        "soul_torch", "soul_wall_torch", "redstone_torch", "redstone_wall_torch", "lantern",
+        "soul_lantern", "chain", "ladder", "scaffolding", "iron_bars", "cactus", "vine",
+        "cave_vines", "cave_vines_plant", "weeping_vines", "twisting_vines", "glow_lichen",
+        "moss_carpet", "hanging_roots", "big_dripleaf", "small_dripleaf", "azalea",
+        "flowering_azalea", "spore_blossom", "pointed_dripstone", "chorus_flower", "chorus_plant");
+
+    /** 后缀归层 —— 染色玻璃 / 各种树叶 / 各种门枚举不完，按后缀兜。 */
+    private static final String[] LAYER_TRANSLUCENT_SUFFIX = { "_glass", "_glass_pane" };
+
+    private static final String[] LAYER_CUTOUT_SUFFIX = {
+        "_leaves", "_sapling", "_door", "_trapdoor", "_bars", "_rail", "_vine", "_fern",
+        "_flower", "_carpet", "_candle", "_mushroom", "_coral", "_coral_fan", "_bud",
+        "_propagule", "_roots", "_sprouts", "_sign", "_banner" };
+
+    /** 方块 → 渲染层（"solid" / "cutout" / "translucent"）。 */
+
+    /** 该列（方块 x/z）的群系名，用来挑地表方块。 */
+
+        /** 抓取型 VertexConsumer：FluidRenderer 只往 VertexConsumer 写顶点（没有 BakedQuad 回调），
+     *  这里照原版调用顺序（addVertex → setColor → setUv → setUv1 → setUv2 → setNormal）
+     *  收下 pos/uv/uv2(光照)/color，每 4 顶点拼一张 quad。 */
+
+    /** 把一个方块的流体抓成 entry —— 照抄 SectionCompiler 的调用方式
+     *  （BlockAndTintGetter + FluidStateModelSet 交给 FluidRenderer），
+     *  uv 从 atlas 绝对坐标归一化回 still sprite 内 0..1，动画纹理裁第一帧。 */
+
+    /** 动画纹理（water_still.png 这类竖排/横排多帧）裁出第一帧 —— 页面按整图采样。 */
+
+
+    /** 标题屏 / Dashboard 打开编辑器时还没有 ClientLevel —— 从存档 region 把
+     *  section 的 block_states 解出来，包成 BlockAndTintGetter，**照样走
+     *  tesselateBlock 那条 MC 管线**（几何 / 朝向 / multipart 仍是真的）。
+     *  光照在回调里按露天满亮覆盖（LevelLightEngine 用 EMPTY，地表本来就是露天）；
+     *  群系染色给 plains 默认绿。 */
+
+    /** palette 里的一个方块状态（Name + Properties）解析成 BlockState。
+     *  属性逐个 trySetValue —— 解析不了的单个属性不影响其它。 */
+
+    /** 泛型辅助：Property<?> 的通配符没法直接 trySetValue，这里收窄。 */
+    private static <T extends Comparable<T>> BlockState setPropValue(
+        BlockState state, net.minecraft.world.level.block.state.properties.Property<T> prop, String valueName)
+    {
+        var val = prop.getValue(valueName);
+
+        return val.isPresent() ? state.trySetValue(prop, val.get()) : state;
+    }
+
+    /** 最近修改过的存档名（有 region 目录才算数）。 */
+
+    /** 26.2 存档布局：<saves>/<world>/dimensions/minecraft/overworld/region；
+     *  兼容旧布局 <saves>/<world>/region。 */
+
+    /** 离线世界快照：palette 解出的方块数组包成 BlockAndTintGetter，
+     *  让 ModelBlockRenderer 照常工作。光照引擎给 EMPTY（调用方覆盖光照）。 */
+
+
+/** 把当前运行时世界（编辑器总是从游戏里打开，ClientLevel 一定在场）的地形
+     *  推给页面渲染。**几何与光照全部走 MC 自己的编译管线**：
+     *  ModelBlockRenderer.tesselateBlock 会做面剔除、朝向、multipart 变体，
+     *  并把每顶点的光照/染色烘进 QuadInstance —— 回调里直接拿
+     *  BakedQuad（4 顶点 + sprite + 渲染层）与烘好的光照/颜色。
+     *  旧实现（解 .mca 的 palette/data、手写"地表皮+侧壁"、每列一个光照值）已整体废弃 ——
+     *  实测 MC 26.2 的 section NBT 里没有光照数组（只有 Y / biomes / block_states），
+     *  旧路径取回恒为 0，LIGHT_CURVE[0]=0.035，整片渲染成黑。
+     *  推送改分块：一批 ~48 个 entry 一次 injectScript（window.bbsGlAddWorld），
+     *  结束 window.bbsGlEndWorld() 收尾 —— 一次塞几 MB 的 JSON 是卡顿的来源之一。
+     *  只处理已加载的区块（hasChunk），绝不触发 getChunk 同步生成 —— 那会改存档。 */
+
+    /** MC 亮度曲线（0→15：每级 80%），来自 vanilla 光照表。 */
+
+    /** 发一个四边形（4 顶点 x [x,y,z,u,v]）。位置走 r3 三位取整，uv 原样（0..1）。 */
+    private static void addQuad(JsonArray quads,
+        float ax, float ay, float az, float au, float av,
+        float bx, float by, float bz, float bu, float bv,
+        float cx, float cy, float cz, float cu, float cv,
+        float dx, float dy, float dz, float du, float dv)
+    {
+        quads.add(r3(ax)); quads.add(r3(ay)); quads.add(r3(az)); quads.add(au); quads.add(av);
+        quads.add(r3(bx)); quads.add(r3(by)); quads.add(r3(bz)); quads.add(bu); quads.add(bv);
+        quads.add(r3(cx)); quads.add(r3(cy)); quads.add(r3(cz)); quads.add(cu); quads.add(cv);
+        quads.add(r3(dx)); quads.add(r3(dy)); quads.add(r3(dz)); quads.add(du); quads.add(dv);
+    }
+
+    /** 3 位小数：Gson 原样打印 float 会吐出 0.16000000000000003 这种，体积能差一倍。 */
+    private static float r3(float v)
+    {
+        return Math.round(v * 1000F) / 1000F;
+    }
+
+    /* ---------- 世界地形推送：运行时 ClientLevel + MC 编译管线（真几何 / 真贴图） ---------- */
+
+    /** 坐标 / 范围常量：必须与前端 webglToBlock、相机映射、以及角色推送（actor 用 WEBGL_HSCALE 等）完全一致。 */
+    private static final float WORLD_HSCALE    = 0.08f;
+    private static final float WORLD_VSCALE    = 0.06f;
+    private static final float WORLD_SEA       = 64f;
+    private static final float WORLD_VBASE      = -1.0f;
+    private static final int   WORLD_RADIUS     = 3;      // 以玩家为中心的区块半径（+-3 区块 ~ +-48 格）
+    private static final int   WORLD_SHELL      = 6;      // 悬崖侧壁最少下探的方块数
+    private static final int   WORLD_MAX_QUADS  = 50000;  // 一次推送的四边形上限（控 JSON 体积）
+    private static final int   WORLD_BATCH      = 48;     // 每批 injectScript 的 entry 数
+
+    /* ---------- .mca 离线地形的异步任务状态（阶段 A 后台解析 / 阶段 B 主线程时间片） ---------- */
+
+    /** 每 tick 最多花在 tesselate 上的时间。8ms 在 50tick 下吃掉 40% 一帧，
+     *  剩下的留给真正的渲染 —— 「画面慢两秒」远好过「整个游戏卡死被强杀」。 */
+    private static final long MCA_TESS_SLICE_NS = 8_000_000L;
+
+    /** 阶段 A 的产物。字段在后台线程写、主线程读，发布靠 {@link #mcaPending} 的 volatile 写。 */
+    private static final class McaParse
+    {
+        java.nio.file.Path regionDir;
+        OfflineWorldGetter getter;
+        int[][] top;
+        int span, radius, minY;
+        int files, chunks, readFail, unsup, sections, paletteFail, putBlocks;
+        volatile Throwable error;
+    }
+
+    /** 解析完、等着主线程消费的结果。volatile：新任务覆盖旧任务。 */
+    private static volatile McaParse mcaPending;
+    /** 主线程正在时间片消费的那个（null = 空闲）。只在主线程读写。 */
+    private static McaParse mcaActive;
+    /** 时间片游标（列索引对）与累积产物。 */
+    private static int mcaCursorX, mcaCursorZ, mcaQuads;
+    private static java.util.LinkedHashMap<String, JsonObject> mcaEntries;
+    /** 代次：每次请求 +1，后台线程回来发现代次变了就丢弃自己的结果。 */
+    private static long mcaGen;
+
+    /** 把当前运行时世界（编辑器从游戏里打开，ClientLevel 一定在场）的地形推给页面渲染。
+     *  **几何与光照全部走 MC 自己的编译管线**：ModelBlockRenderer.tesselateBlock 做面剔除、
+     *  朝向、multipart 变体，回调里直接拿 BakedQuad（4 顶点 + sprite + 渲染层）。
+     *  地形按"暴露壳"推送：每列只发从「最低相邻列顶 +1」到「本列顶」的方块，
+     *  面剔除交给 tesselateBlock（读 ClientLevel 邻居），所以悬崖侧壁也完整。
+     *  按 sprite + 渲染层分组（一个 entry 一张贴图，dataURL 只出现一次，JSON 最小）；
+     *  顶点烘焙成绝对网页坐标，entry.pos = [0,0,0]。
+     *  推送分块：bbsGlSetWorld([]) 清空 -> N 次 bbsGlAddWorld(一批 entry) -> bbsGlEndWorld() 收尾。
+     *  只处理已加载的区块（hasChunk），绝不触发 getChunk 同步生成 —— 那会改存档。
+     *
+     *  <p>⚠️ 标题屏那条路（{@link #pushWebglWorldFromMca}）不是同步的：
+     *  解析存档 + 光照在后台线程，tesselate 按 {@link #MCA_SLICE_NS} 时间片在 tick 里跑。
+     *  同步跑会直接把渲染线程堵死（实测「由于游戏进程无法响应」→ 被强杀）。 */
     private static void pushWebglWorld(UIFilmPanel panel)
     {
         try
         {
-            Scene scene = SceneManager.get() == null ? null : SceneManager.get().getCurrent();
-            String bg = scene == null ? null : scene.background;
-            if (bg == null || bg.isEmpty())
+            var mc = Minecraft.getInstance();
+            var level = mc.level;
+            if (level == null)
             {
-                MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);");
+                /* 标题屏/未进世界：从场景绑定世界的 .mca 区域文件直接扒地形
+                   （2.1.147 实践过的原版读取逻辑恢复；含原版已生成但未加载的区块）。 */
+                pushWebglWorldFromMca(panel);
                 return;
             }
 
-            java.nio.file.Path regionDir = Minecraft.getInstance().getLevelSource().getBaseDir().resolve(bg).resolve("region");
-            if (!java.nio.file.Files.isDirectory(regionDir))
+            var player = mc.player;
+            int pcx = player == null ? 0 : player.chunkPosition().x();
+            int pcz = player == null ? 0 : player.chunkPosition().z();
+
+            var modelSet = mc.getModelManager().getBlockStateModelSet();
+            var renderer = new ModelBlockRenderer(true, true, mc.getBlockColors());
+
+            var entries = new java.util.LinkedHashMap<String, JsonObject>();
+            final int[] counter = {0};
+
+            BlockQuadOutput out = (float bx, float by, float bz, BakedQuad quad, com.mojang.blaze3d.vertex.QuadInstance inst) -> {
+                if (counter[0] >= WORLD_MAX_QUADS) return;
+                counter[0]++;
+                addBlockQuad(entries, quad, bx, by, bz, inst);
+            };
+
+            outer:
+            for (int dcx = -WORLD_RADIUS; dcx <= WORLD_RADIUS; dcx++)
             {
-                MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);");
-                return;
-            }
-
-            final float HSCALE = 0.08f, VSCALE = 0.06f, CELL = 0.08f, SEA = 64f, VBASE = -1.0f;
-            final int RADIUS = 4; // 绝对区块半径（块坐标 ±RADIUS*16）
-
-            JsonArray quads = new JsonArray();
-
-            java.util.List<java.nio.file.Path> files = new java.util.ArrayList<>();
-            try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(regionDir))
-            {
-                s.filter(p -> p.getFileName() != null && p.getFileName().toString().endsWith(".mca")).forEach(files::add);
-            }
-
-            for (java.nio.file.Path mca : files)
-            {
-                String name = mca.getFileName().toString();
-                String[] parts = name.split("\\.");
-                if (parts.length < 3) continue;
-                int RX, RZ;
-                try { RX = Integer.parseInt(parts[1]); RZ = Integer.parseInt(parts[2]); }
-                catch (NumberFormatException e) { continue; }
-
-                byte[] bytes = java.nio.file.Files.readAllBytes(mca);
-                if (bytes.length < 8192) continue;
-
-                for (int slot = 0; slot < 1024; slot++)
+                for (int dcz = -WORLD_RADIUS; dcz <= WORLD_RADIUS; dcz++)
                 {
-                    int off = (slot * 4);
-                    int offset = ((bytes[off] & 0xFF) << 16) | ((bytes[off + 1] & 0xFF) << 8) | (bytes[off + 2] & 0xFF);
-                    if (offset == 0) continue;
-
-                    int absCx = RX * 32 + (slot % 32);
-                    int absCz = RZ * 32 + (slot / 32);
-                    if (Math.abs(absCx) > RADIUS || Math.abs(absCz) > RADIUS) continue;
-
-                    int dataStart = offset * 4096;
-                    if (dataStart + 5 >= bytes.length) continue;
-                    int len = ((bytes[dataStart] & 0xFF) << 24) | ((bytes[dataStart + 1] & 0xFF) << 16)
-                            | ((bytes[dataStart + 2] & 0xFF) << 8) | (bytes[dataStart + 3] & 0xFF);
-                    if (len <= 0 || dataStart + 5 + len > bytes.length) continue;
-
-                    byte[] chunkBytes = java.util.Arrays.copyOfRange(bytes, dataStart + 5, dataStart + 5 + len);
-                    CompoundTag root;
-                    try (java.io.ByteArrayInputStream bis = new java.io.ByteArrayInputStream(chunkBytes))
-                    {
-                        root = NbtIo.readCompressed(bis, NbtAccounter.unlimitedHeap());
-                    }
-                    catch (Exception e) { continue; }
-
-                    CompoundTag sectionsRoot = root.contains("sections") ? root
-                            : root.getCompound("Level").orElse(null);
-                    if (sectionsRoot == null) continue;
-
-                    ListTag sections = sectionsRoot.getList("sections").orElse(null);
-                    if (sections == null) continue;
-
-                    // 按 Y 降序排区块分段，便于自顶向下求地表高度
-                    java.util.TreeMap<Integer, CompoundTag> byY = new java.util.TreeMap<>(java.util.Collections.reverseOrder());
-                    for (int si = 0; si < sections.size(); si++)
-                    {
-                        CompoundTag sec = sections.getCompound(si).orElse(null);
-                        if (sec == null || !sec.contains("block_states")) continue;
-                        byY.put((int) (byte) sec.getByte("Y").orElse((byte) 0), sec);
-                    }
+                    if (counter[0] >= WORLD_MAX_QUADS) break outer;
+                    int cx = pcx + dcx, cz = pcz + dcz;
+                    if (!level.hasChunk(cx, cz)) continue;
+                    var chunk = level.getChunk(cx, cz);
+                    if (chunk == null) continue;
 
                     for (int lx = 0; lx < 16; lx++)
                     {
                         for (int lz = 0; lz < 16; lz++)
                         {
-                            int h = -1;
-                            for (java.util.Map.Entry<Integer, CompoundTag> e : byY.entrySet())
-                            {
-                                CompoundTag bs = e.getValue().getCompound("block_states").orElse(null);
-                                if (bs == null) continue;
-                                ListTag palette = bs.getList("palette").orElse(null);
-                                if (palette == null) continue;
-                                int ps = palette.size();
-                                if (ps == 0) continue;
-                                long[] data = bs.getLongArray("data").orElse(new long[0]);
-                                int bits = ps <= 1 ? 0 : Math.max(4, 32 - Integer.numberOfLeadingZeros(ps - 1));
-                                int baseY = e.getKey() * 16;
-                                boolean found = false;
-                                for (int ly = 15; ly >= 0 && !found; ly--)
-                                {
-                                    int idx = ((ly & 15) << 8) | ((lz & 15) << 4) | (lx & 15);
-                                    int p = decodePalette(data, bits, idx);
-                                    CompoundTag pm = palette.getCompound(p).orElse(null);
-                                    String nm = pm == null ? "" : pm.getString("Name").orElse("");
-                                    if (!isAir(nm))
-                                    {
-                                        h = baseY + ly + 1;
-                                        found = true;
-                                    }
-                                }
-                                if (found) break;
-                            }
-                            if (h < 0) continue;
+                            if (counter[0] >= WORLD_MAX_QUADS) break outer;
+                            int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, lx, lz);
+                            if (top < level.getMinY()) continue;
 
-                            float wx = (absCx * 16 + lx) * HSCALE;
-                            float wz = (absCz * 16 + lz) * HSCALE;
-                            float hy = (h - SEA) * VSCALE + VBASE;
-                            addQuad(quads, wx, hy, wz, CELL);
+                            int minN = top;
+                            int[][] dirs = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
+                            for (int[] d : dirs)
+                            {
+                                int wx = (cx * 16 + lx) + d[0];
+                                int wz = (cz * 16 + lz) + d[1];
+                                int ncx = wx >> 4, ncz = wz >> 4;
+                                int nt = !level.hasChunk(ncx, ncz)
+                                    ? top
+                                    : level.getChunk(ncx, ncz).getHeight(Heightmap.Types.WORLD_SURFACE, wx & 15, wz & 15);
+                                if (nt < minN) minN = nt;
+                            }
+                            int lo = minN + 1;
+                            if (lo > top) lo = top;
+                            if (lo < top - WORLD_SHELL) lo = top - WORLD_SHELL;
+
+                            for (int y = lo; y <= top; y++)
+                            {
+                                if (counter[0] >= WORLD_MAX_QUADS) break outer;
+                                BlockPos bp = new BlockPos(cx * 16 + lx, y, cz * 16 + lz);
+                                BlockState st = level.getBlockState(bp);
+                                /* 只挡空气：!isSolid() 会把水/岩浆/玻璃/冰全滤掉（实测水不渲染） */
+                                if (st.isAir()) continue;
+                                long seed = st.getSeed(bp);
+                                var model = modelSet.get(st);
+                                if (model == null) continue;
+                                renderer.tesselateBlock(out, bp.getX(), bp.getY(), bp.getZ(), level, bp, st, model, seed);
+                            }
                         }
                     }
                 }
             }
 
-            JsonObject entry = new JsonObject();
-            entry.add("quads", quads);
-            JsonArray color = new JsonArray();
-            color.add(0.42f); color.add(0.55f); color.add(0.32f);
-            entry.add("color", color);
-            JsonArray pos = new JsonArray();
-            pos.add(0); pos.add(0); pos.add(0);
-            entry.add("pos", pos);
-            JsonArray world = new JsonArray();
-            world.add(entry);
-            MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld(" + world + ");");
+            var list = new java.util.ArrayList<JsonObject>(entries.values());
+            MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);");
+            for (int i = 0; i < list.size(); i += WORLD_BATCH)
+            {
+                JsonArray batch = new JsonArray();
+                for (int j = i; j < Math.min(i + WORLD_BATCH, list.size()); j++) batch.add(list.get(j));
+                MCEFUI.injectScript("window.bbsGlAddWorld && window.bbsGlAddWorld(" + batch + ");");
+            }
+            MCEFUI.injectScript("window.bbsGlEndWorld && window.bbsGlEndWorld();");
         }
         catch (Throwable t)
         {
@@ -5630,40 +7437,1110 @@ public class EditorBridge implements IHtmlBridge
         }
     }
 
-    private static boolean isAir(String name)
+    /* ===== 标题屏地形回退：直接解析场景绑定世界(Scene.background)的 .mca 区域文件 =====
+       进不去世界（标题屏 / Dashboard 打开编辑器）时没有 ClientLevel，但几何仍走 MC 自己的
+       编译管线：.mca 的 palette 解成 BlockState → 装进 {@link OfflineWorldGetter}（它自己
+       当邻居）→ 照样调 ModelBlockRenderer.tesselateBlock。所以面剔除、朝向、multipart 变体、
+       随机旋转、真实 UV、贴图 sprite 全部由 MC 算，与在线世界那条路是同一份代码。
+       旧实现是手搓「每列一个顶面 quad + 猜贴图命名」，半砖/台阶/栅栏/树叶全都没有，已废弃。
+       Anvil 解析是纯 NBT 读取，不触发原版区块生成，绝不改存档。 */
+    private static void pushWebglWorldFromMca(UIFilmPanel panel)
     {
-        return "minecraft:air".equals(name) || "minecraft:cave_air".equals(name) || "minecraft:void_air".equals(name);
+        try
+        {
+            Scene sc0 = SceneManager.get() == null ? null : SceneManager.get().getCurrent();
+            setActivePacks(sc0 == null ? null : sc0.packs);
+            String bg = sc0 == null ? null : sc0.background;
+            java.nio.file.Path regionDir = bg == null || bg.isEmpty() ? null : findRegionDir(bg);
+
+            if (regionDir == null)
+            {
+                BBSMod.LOGGER.info("[EditorBridge] mca world skipped: scene.background = {} (empty? {}), region dir not found under {}",
+                    String.valueOf(bg), bg == null || bg.isEmpty(), Minecraft.getInstance().getLevelSource().getBaseDir());
+                cancelMcaWork();
+                MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);");
+                return;
+            }
+
+            /* 区块半径。⚠️ 别往上调：半径 8 = 289 个区块、66049 列，稀疏表 + 光照 BFS
+               都是几十万级的量；解析虽已搬到后台线程，但阶段 B 的 tesselate 还得在主线程跑，
+               半径越大画面填满越慢。3 = 49 区块 / 9409 列，够看场景。 */
+            final int RADIUS = 3;      // 绝对区块半径（块坐标 ±RADIUS*16）
+            final int MIN_Y = -64;     // 26.2 世界的 minY
+            final int MAX_Y = 320;
+
+            final long gen = ++mcaGen;
+
+            /* 立刻清掉页面上的旧地形 + 作废上一次在途的工作（用户连点会连发请求） */
+            mcaPending = null;
+            mcaActive = null;
+            mcaEntries = null;
+            MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);");
+            MCEFUI.injectScript("window.bbsGlWorldLoading && window.bbsGlWorldLoading(true);");
+
+            /* --- 阶段 A：后台线程解存档 --- */
+            Thread th = new Thread(() ->
+            {
+                McaParse job = new McaParse();
+                job.regionDir = regionDir;
+                try
+                {
+                    parseMcaRegion(job, regionDir, RADIUS, MIN_Y, MAX_Y);
+                }
+                catch (Throwable t)
+                {
+                    job.error = t;
+                }
+                /* 代次对不上 = 用户已经切场景 / 重新请求了，这份结果直接丢 */
+                if (gen != mcaGen)
+                {
+                    BBSMod.LOGGER.info("[EditorBridge] mca parse discarded (stale gen {})", gen);
+                    return;
+                }
+                mcaPending = job;
+            }, "bbs-mca-parse");
+            th.setDaemon(true);
+            th.setPriority(Thread.MIN_PRIORITY);
+            th.start();
+
+            ensureTickHook();
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] pushWebglWorldFromMca failed", t);
+            mcaPending = null;
+            mcaActive = null;
+            mcaEntries = null;
+            try { MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);"); }
+            catch (Throwable ignored) {}
+        }
     }
 
+    /** 丢弃所有在途 / 未消费的 .mca 工作。 */
+    private static void cancelMcaWork()
+    {
+        mcaGen++;
+        mcaPending = null;
+        mcaActive = null;
+        mcaEntries = null;
+    }
+
+    /** 阶段 A：读 region → 解 NBT → 装稀疏表 → 跑光照 BFS。全程后台线程。 */
+    private static void parseMcaRegion(McaParse job, java.nio.file.Path regionDir, final int RADIUS,
+                                       final int MIN_Y, final int MAX_Y)
+    {
+        /* 诊断计数：blocks=0 时唯一能区分「没读到 chunk」/「palette 解析全灭」/「section 被过滤」的东西 */
+        final int[] statChunks = {0};
+        final int[] statReadFail = {0};
+        final int[] statUnsupported = {0};
+        final int[] statPaletteFail = {0};
+        final int[] statSections = {0};
+        final int[] statBlocks = {0};
+
+        OfflineWorldGetter getter = new OfflineWorldGetter(MIN_Y, MAX_Y);
+        int span = RADIUS * 32 + 1;
+        int[][] top = new int[span][span];          // 每列最高非空气方块 +1
+        for (int[] row : top) java.util.Arrays.fill(row, MIN_Y);
+
+        java.util.List<java.nio.file.Path> files = new java.util.ArrayList<>();
+        try
+        {
+            try (java.util.stream.Stream<java.nio.file.Path> s = java.nio.file.Files.list(regionDir))
+            {
+                s.filter(f -> f.getFileName() != null && f.getFileName().toString().endsWith(".mca"))
+                    .forEach(files::add);
+            }
+        }
+        catch (java.io.IOException ignored) { /* 目录不可列：当没有 .mca，files 保持空 */ }
+
+        for (java.nio.file.Path mca : files)
+        {
+            String fname = mca.getFileName().toString();
+            String[] parts = fname.split("\\.");
+            if (parts.length < 3) continue;
+            int rx, rz;
+            try { rx = Integer.parseInt(parts[1]); rz = Integer.parseInt(parts[2]); }
+            catch (NumberFormatException e) { continue; }
+
+            byte[] bytes;
+            try { bytes = java.nio.file.Files.readAllBytes(mca); }
+            catch (Exception e) { continue; }
+            if (bytes.length < 8192) continue;
+
+            for (int slot = 0; slot < 1024; slot++)
+            {
+                    int off = slot * 4;
+                    int offset = ((bytes[off] & 0xFF) << 16) | ((bytes[off + 1] & 0xFF) << 8) | (bytes[off + 2] & 0xFF);
+                    if (offset == 0) continue;
+
+                    int absCx = rx * 32 + (slot % 32);
+                    int absCz = rz * 32 + (slot / 32);
+                    if (Math.abs(absCx) > RADIUS || Math.abs(absCz) > RADIUS) continue;
+
+                    int dataStart = offset * 4096;
+                    if (dataStart + 5 >= bytes.length) continue;
+                    int len = ((bytes[dataStart] & 0xFF) << 24) | ((bytes[dataStart + 1] & 0xFF) << 16)
+                            | ((bytes[dataStart + 2] & 0xFF) << 8) | (bytes[dataStart + 3] & 0xFF);
+                    if (len <= 0 || dataStart + 5 + len > bytes.length) continue;
+
+                    /* region chunk 的压缩字节：1=GZIP 2=ZLIB 3=无压缩。
+                       26.2 实测 chunk 一律是 2(zlib)，解压头 78 9c。
+                       NbtIo.readCompressed 内部固定包一层 GZIPInputStream，
+                       喂 zlib 数据会抛"Not in GZIP format" —— 所以这里必须自己分流解压。
+                       len 里含压缩字节本身，故真正的载荷长度是 len - 1。 */
+                    int compression = bytes[dataStart + 4] & 0xFF;
+                    int payloadLen = len - 1;
+                    byte[] payload = java.util.Arrays.copyOfRange(bytes, dataStart + 5, dataStart + 5 + payloadLen);
+
+                    java.io.InputStream raw;
+                    if (compression == 1)
+                    {
+                        try { raw = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(payload)); }
+                        catch (java.io.IOException e) { statUnsupported[0]++; continue; }
+                    }
+                    else if (compression == 2) raw = new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(payload));
+                    else if (compression == 3) raw = new java.io.ByteArrayInputStream(payload);
+                    else
+                    {
+                        /* LZ4(4) / ZSTD(0x80)：纯 JDK 流解不了，跳过这个 chunk 而不是让整个 region 报废 */
+                        statUnsupported[0]++;
+                        continue;
+                    }
+
+                    CompoundTag root;
+                    /* 已解压成裸 NBT，走NbtIo.read 的裸读入口。千万别再写成
+                       NbtIo.read(dec, accounter, CompressionType.GZIP) —— 那是告诉它"这还是 gzipped"，
+                       它会再包一层 GZIP，必错。 */
+                    try (java.io.DataInputStream dis = new java.io.DataInputStream(raw))
+                    {
+                        root = NbtIo.read(dis, NbtAccounter.unlimitedHeap());
+                    }
+                    catch (Exception e)
+                    {
+                        statReadFail[0]++;
+                        continue;
+                    }
+
+                    statChunks[0]++;
+
+                    CompoundTag holder = root.contains("sections") ? root : root.getCompound("Level").orElse(null);
+                    ListTag sections = holder == null ? null : holder.getList("sections").orElse(null);
+                    if (sections == null) continue;
+
+                    for (int si = 0; si < sections.size(); si++)
+                    {
+                        CompoundTag sec = sections.getCompound(si).orElse(null);
+                        if (sec == null) continue;
+                        statSections[0]++;
+
+                        CompoundTag bs = sec.getCompound("block_states").orElse(null);
+                        if (bs == null) continue;
+                        ListTag palette = bs.getList("palette").orElse(null);
+                        if (palette == null || palette.isEmpty()) continue;
+
+                        /* palette → BlockState 缓存（一个区块的 palette 通常十几个条目） */
+                        BlockState[] pal = new BlockState[palette.size()];
+                        for (int p = 0; p < pal.length; p++)
+                        {
+                            CompoundTag pm = palette.getCompound(p).orElse(null);
+                            pal[p] = pm == null ? null : paletteState(pm);
+                            if (pm != null && pal[p] == null)
+                            {
+                                statPaletteFail[0]++;
+                            }
+                        }
+
+                        /* section 基面 Y。实测 26.2 存 TAG_Byte("Y")，但不同版本/工具可能写成
+                           TAG_Int，旧存档键名还可能是 "YPos"。都认，都没有则跳过这个
+                           section —— 绝不能静默当 0，那会把地下 section 错算到 y=[0,16)。 */
+                        int secY = sectionY(sec);
+                        if (secY == Integer.MIN_VALUE) continue;
+                        int baseY = secY * 16;
+
+                        long[] data = bs.getLongArray("data").orElse(new long[0]);
+                        int bits = pal.length <= 1 ? 0 : Math.max(4, 32 - Integer.numberOfLeadingZeros(pal.length - 1));
+
+                        /* biome：同样在 section 里，但格子是 4x4x4 一个值（索引布局见biomeIndex） */
+                        String[] biomePal = null;
+                        long[] biomeData = null;
+                        int biomeBits = 0;
+                        CompoundTag bio = sec.getCompound("biomes").orElse(null);
+                        if (bio != null)
+                        {
+                            ListTag bp = bio.getList("palette").orElse(null);
+                            if (bp != null && !bp.isEmpty())
+                            {
+                                biomePal = new String[bp.size()];
+                                for (int p = 0; p < biomePal.length; p++)
+                                {
+                                    String name = bp.getString(p).orElse("");
+                                    biomePal[p] = biomeId(name);
+                                }
+                                biomeData = bio.getLongArray("data").orElse(new long[0]);
+                                biomeBits = biomePal.length <= 1 ? 0
+                                    : Math.max(1, 32 - Integer.numberOfLeadingZeros(biomePal.length - 1));
+                            }
+                        }
+
+                        for (int ly = 0; ly < 16; ly++)
+                        {
+                            int wy = baseY + ly;
+                            if (wy < MIN_Y || wy >= MAX_Y) continue;
+
+                            for (int lz = 0; lz < 16; lz++)
+                            {
+                                int wz = absCz * 16 + lz;
+                                int tzi = wz + RADIUS * 16;
+                                if (tzi < 0 || tzi >= span) continue;
+
+                                for (int lx = 0; lx < 16; lx++)
+                                {
+                                    int idx = ((ly & 15) << 8) | ((lz & 15) << 4) | (lx & 15);
+                                    BlockState st = pal[decodePalette(data, bits, idx)];
+                                    if (st == null || st.isAir()) continue;
+
+                                    int wx = absCx * 16 + lx;
+                                    int txi = wx + RADIUS * 16;
+                                    if (txi < 0 || txi >= span) continue;
+
+                                    getter.put(wx, wy, wz, st);
+                                    statBlocks[0]++;
+                                    if (wy + 1 > top[txi][tzi]) top[txi][tzi] = wy + 1;
+
+                                    /* 顺手记 biome（每4 格一个值，稀疏表只存有值的） */
+                                    if (biomePal != null)
+                                    {
+                                        int bx = ((ly >> 2) & 3) << 4 | ((lz >> 2) & 3) << 2 | ((lx >> 2) & 3);
+                                        int bi = decodePalette(biomeData, biomeBits, bx);
+                                        if (bi >= 0 && bi < biomePal.length && biomePal[bi] != null)
+                                        {
+                                            getter.putBiome(wx, wy, wz, biomePal[bi]);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            /* 光照 BFS。体素近似，洞穴有暗部；已知限制见 OfflineWorldGetter.BfsVoxelLight 的类注释。 */
+        var bfsLight = new OfflineWorldGetter.BfsVoxelLight(getter);
+        bfsLight.build();
+        getter.setLightProvider(bfsLight);
+
+        job.getter = getter;
+        job.top = top;
+        job.span = span;
+        job.radius = RADIUS;
+        job.minY = MIN_Y;
+        job.files = files.size();
+        job.chunks = statChunks[0];
+        job.readFail = statReadFail[0];
+        job.unsup = statUnsupported[0];
+        job.sections = statSections[0];
+        job.paletteFail = statPaletteFail[0];
+        job.putBlocks = statBlocks[0];
+    }
+
+    /** 阶段 B：每 tick 只推进 {@link #MCA_TESS_SLICE_NS}，编完一批就推给页面，编完全部才收尾。
+     *  必须在主线程 —— addBlockQuad 会调 textureDataUrl 去读 ResourceManager 里的 PNG。 */
+    private static void drainMcaWorld()
+    {
+        McaParse ready = mcaPending;
+        if (ready != null)
+        {
+            mcaPending = null;
+            mcaActive = ready;
+            mcaCursorX = 0;
+            mcaCursorZ = 0;
+            mcaEntries = new java.util.LinkedHashMap<>();
+            mcaQuads = 0;
+            MCEFUI.injectScript("window.bbsGlSetWorld && window.bbsGlSetWorld([]);");
+        }
+
+        McaParse job = mcaActive;
+        if (job == null) return;
+
+        if (job.error != null)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] mca parse failed", job.error);
+            mcaActive = null;
+            mcaEntries = null;
+            MCEFUI.injectScript("window.bbsGlWorldLoading && window.bbsGlWorldLoading(false);");
+            return;
+        }
+        if (job.getter == null) return;   // 还在后台解析
+
+        var mc = Minecraft.getInstance();
+        var modelSet = mc.getModelManager().getBlockStateModelSet();
+        var renderer = new ModelBlockRenderer(true, true, mc.getBlockColors());
+
+        OfflineWorldGetter getter = job.getter;
+        int[][] top = job.top;
+        int span = job.span;
+        var entries = mcaEntries;
+        final int[] counter = { mcaQuads };
+
+        BlockQuadOutput out = (float bx, float by, float bz, BakedQuad quad,
+                               com.mojang.blaze3d.vertex.QuadInstance inst) -> {
+            if (counter[0] >= WORLD_MAX_QUADS) return;
+            counter[0]++;
+            addBlockQuad(entries, quad, bx, by, bz, inst);
+        };
+
+        /* 按「暴露壳」挑要 tesselate 的方块：每列从最低相邻列顶 +1 到本列顶。
+           单列最多 WORLD_SHELL=6 个方块，微秒级，所以每列查一次时钟就够了。 */
+        long deadline = System.nanoTime() + MCA_TESS_SLICE_NS;
+        boolean truncated = false;
+
+        outer:
+        for (int txi = mcaCursorX; txi < span; txi++)
+        {
+            for (int tzi = mcaCursorZ; tzi < span; tzi++)
+            {
+                if ((txi != mcaCursorX || tzi != mcaCursorZ) && System.nanoTime() >= deadline)
+                {
+                    mcaCursorX = txi;
+                    mcaCursorZ = tzi;
+                    break outer;
+                }
+
+                int t = top[txi][tzi];
+                if (t <= job.minY) continue;
+
+                int minN = t;
+                int[] dx = { -1, 1, 0, 0 }, dz = { 0, 0, -1, 1 };
+                for (int d = 0; d < 4; d++)
+                {
+                    int nx = txi + dx[d], nz = tzi + dz[d];
+                    int nt = (nx < 0 || nx >= span || nz < 0 || nz >= span) ? t : top[nx][nz];
+                    if (nt < minN) minN = nt;
+                }
+                int lo = Math.max(minN + 1, t - WORLD_SHELL);
+                int wx = txi - job.radius * 16, wz = tzi - job.radius * 16;
+
+                for (int y = lo; y < t; y++)
+                {
+                    if (counter[0] >= WORLD_MAX_QUADS) { truncated = true; break outer; }
+                    BlockPos bp = new BlockPos(wx, y, wz);
+                    BlockState st = getter.getBlockState(bp);
+                    /* ⚠️ 这里**不能**用 !st.isSolid() 过滤。水 / 岩浆 / 玻璃 / 冰都是
+                       非 solid 的，但它们恰恰是最该画出来的（2026-10-06 实测「水没有渲染」）。
+                       真正的判据只有一个：模型是否为空（空气 / 结构空位）。
+                       渲染层（SOLID/CUTOUT/TRANSLUCENT）由 tesselateBlock 自己从
+                       materialInfo().layer() 读出来，addBlockQuad 会原样带给页面，
+                       页面据此开混合与 alphaTest —— 所以这里不需要、也不该自己再归层。 */
+                    if (st.isAir()) continue;
+                    var model = modelSet.get(st);
+                    /* 空模型（结构空位 / barrier 等）tesselateBlock 本来就吐 0 个 quad，
+                       回调不触发，自然什么都不加 —— 所以这里只需挡 null，不用去比对
+                       「缺失模型」的单例，那玩意各版本类名/字段都变，猜不得。 */
+                    if (model == null) continue;
+                    long seed = st.getSeed(bp);
+                    renderer.tesselateBlock(out, bp.getX(), bp.getY(), bp.getZ(), getter, bp, st, model, seed);
+                }
+            }
+            /* 整列扫完，游标落到下一列的第 0 行 */
+            mcaCursorX = txi + 1;
+            mcaCursorZ = 0;
+        }
+
+        mcaQuads = counter[0];
+
+        if (!truncated && mcaCursorX < span) return;   // 还有活，下个 tick 接着编
+
+        /* 收尾：分批推给页面（一次塞几 MB JSON 是卡顿源） */
+        var list = new java.util.ArrayList<JsonObject>(entries.values());
+        BBSMod.LOGGER.info("[EditorBridge] mca world: region={} radius={} files={} chunks={} readFail={} unsup={} sections={} paletteFail={} putBlocks={} blocks={} quads={} entries={}{}",
+            job.regionDir, job.radius, job.files, job.chunks, job.readFail, job.unsup, job.sections,
+            job.paletteFail, job.putBlocks, getter.size(), counter[0], list.size(),
+            truncated ? " TRUNCATED(quad cap " + WORLD_MAX_QUADS + " hit)" : "");
+        for (int i = 0; i < list.size(); i += WORLD_BATCH)
+        {
+            JsonArray batch = new JsonArray();
+            for (int j = i; j < Math.min(i + WORLD_BATCH, list.size()); j++) batch.add(list.get(j));
+            MCEFUI.injectScript("window.bbsGlAddWorld && window.bbsGlAddWorld(" + batch + ");");
+        }
+        MCEFUI.injectScript("window.bbsGlEndWorld && window.bbsGlEndWorld();");
+        MCEFUI.injectScript("window.bbsGlWorldLoading && window.bbsGlWorldLoading(false);");
+
+        mcaActive = null;
+        mcaEntries = null;
+    }
+
+    /** 存档 region 目录：26.2 布局 <saves>/<world>/dimensions/minecraft/overworld/region，
+     *  兼容旧布局 <saves>/<world>/region。 */
+    private static java.nio.file.Path findRegionDir(String world)
+    {
+        java.nio.file.Path base = Minecraft.getInstance().getLevelSource().getBaseDir().resolve(world);
+        java.nio.file.Path modern = base.resolve("dimensions/minecraft/overworld/region");
+        if (java.nio.file.Files.isDirectory(modern)) return modern;
+        java.nio.file.Path legacy = base.resolve("region");
+        return java.nio.file.Files.isDirectory(legacy) ? legacy : null;
+    }
+
+    /** palette 里一个方块状态（Name + Properties）→ BlockState。
+     *  属性逐个 trySetValue —— 单个属性解析不了不影响其它（模型会退到 default 变体）。 */
+    private static BlockState paletteState(CompoundTag pm)
+    {
+        String name = pm.getString("Name").orElse("");
+        if (isAirName(name)) return null;
+
+        BlockState st = parseBlockState(name);
+        if (st == null) return null;
+
+        CompoundTag props = pm.getCompound("Properties").orElse(null);
+        if (props == null) return st;
+
+        for (String key : props.keySet())
+        {
+            String value = props.getString(key).orElse(null);
+            if (value == null) continue;
+            for (var prop : st.getBlock().getStateDefinition().getProperties())
+            {
+                if (prop.getName().equals(key))
+                {
+                    st = setPropValueUnchecked(st, prop, value);
+                    break;
+                }
+            }
+        }
+
+        return st;
+    }
+
+    /** Property<?> 通配符无法直接 trySetValue，这里收窄到泛型 T。 */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static BlockState setPropValueUnchecked(BlockState state,
+        net.minecraft.world.level.block.state.properties.Property prop, String valueName)
+    {
+        return setPropValue(state, prop, valueName);
+    }
+
+
+    /** 读 section 的基面 Y（单位：区块内section 序号，不是方块）。
+     *  <p>26.2 的 Anvil 把 {@code Y} 写成 **TAG_Int**；更早的存档可能是 TAG_Byte，
+     *  1.13 之前的旧格式键名还叫 {@code YPos}。四种组合都认。
+     *  <p>全都读不到时返回 {@link Integer#MIN_VALUE} 表示「这个 section 跳过」——
+     *  绝不能退化成 0：那会把 Y=-4 的地下 section 错算到 y=[0,16)，
+     *  整个地形只剩地表一层，甚至因列顶全部塌到 MIN_Y 而一个方块都推不出去。 */
+    private static int sectionY(CompoundTag sec)
+    {
+        // 26.2：TAG_Int
+        java.util.Optional<Integer> yi = sec.getInt("Y");
+        if (yi.isPresent()) return yi.get();
+
+        // 旧存档：TAG_Byte
+        java.util.Optional<Byte> yb = sec.getByte("Y");
+        if (yb.isPresent()) return (int) yb.get();
+
+        // 1.13 之前：键名是 YPos（两种数值类型）
+        java.util.Optional<Integer> pi = sec.getInt("YPos");
+        if (pi.isPresent()) return pi.get();
+
+        java.util.Optional<Byte> pb = sec.getByte("YPos");
+        if (pb.isPresent()) return (int) pb.get();
+
+        return Integer.MIN_VALUE;
+    }
+
+    /** biome 名归一化：{@code minecraft:savanna} → {@code savanna}。
+     *  染色表按短名查，省得每处都拼前缀。 */
+    private static String biomeId(String name)
+    {
+        if (name == null || name.isEmpty()) return null;
+        int c = name.indexOf(':');
+        return c < 0 ? name : name.substring(c + 1);
+    }
+
+    /** Anvil 打包位解码（1.16+ 位打包，最短 4 位）。 */
     private static int decodePalette(long[] data, int bits, int index)
     {
-        if (bits == 0) return 0;
-        int bitPos = index * bits;
-        int longIdx = bitPos / 64;
-        int startBit = bitPos % 64;
-        long mask = (bits >= 64) ? -1L : ((1L << bits) - 1);
-        long val;
-        if (startBit + bits <= 64)
-        {
-            val = (data[longIdx] >>> startBit) & mask;
-        }
-        else
-        {
-            int low = 64 - startBit;
-            val = (data[longIdx] >>> startBit) & ((1L << low) - 1);
-            int rem = bits - low;
-            val |= (data[longIdx + 1] & ((1L << rem) - 1)) << low;
-        }
-        return (int) val;
+        if (bits == 0 || data.length == 0) return 0;
+        int perLong = 64 / bits;
+        int longIdx = index / perLong;
+        if (longIdx < 0 || longIdx >= data.length) return 0;
+        int shift = (index % perLong) * bits;
+        return (int) ((data[longIdx] >>> shift) & ((1L << bits) - 1));
     }
 
-    private static void addQuad(JsonArray quads, float wx, float h, float wz, float cell)
+    private static boolean isAirName(String name)
     {
-        // 朝上法线：顶点顺序 (wx,h,wz) -> (wx,h,wz+cell) -> (wx+cell,h,wz+cell) -> (wx+cell,h,wz)
-        quads.add(wx);     quads.add(h); quads.add(wz);        quads.add(0f); quads.add(0f);
-        quads.add(wx);     quads.add(h); quads.add(wz + cell); quads.add(0f); quads.add(1f);
-        quads.add(wx + cell); quads.add(h); quads.add(wz + cell); quads.add(1f); quads.add(1f);
-        quads.add(wx + cell); quads.add(h); quads.add(wz);        quads.add(1f); quads.add(0f);
+        return name == null || name.isEmpty() || name.equals("minecraft:air")
+            || name.equals("minecraft:cave_air") || name.equals("minecraft:void_air");
+    }
+
+    /** 把一个 BakedQuad 加进 entries：按 sprite + 渲染层分组，顶点烘焙成绝对网页坐标。
+     *  <p>逐顶点的光照与颜色也一并推出（MC 已在烘焙期算好）：
+     *  <ul>
+     *    <li>{@code inst.getLightCoords(vi)} = {@code (sky<<20)|(block<<4)}，已含平滑光照（相邻四格平均）
+     *        与 AO 对亮度的折算；压成 {@code block*16+sky}（0..255）一个 float 带走。</li>
+     *    <li>{@code inst.getColor(vi)} = ARGB，RGB 里含生物群系染色 × AO（AO 就在这里）。
+     *        四个顶点全等于纯白时说明既没染色也没 AO，直接不推这个数组，省掉大部分体积。</li>
+     *  </ul>
+     *  页面端 glr3.js 按 MC 的 {@code pow(0.8, 15-level)} 曲线 + 固定面明暗还原。 */
+    private static void addBlockQuad(java.util.Map<String, JsonObject> entries, BakedQuad quad, float bx, float by, float bz,
+                                     com.mojang.blaze3d.vertex.QuadInstance inst)
+    {
+        var sprite = quad.materialInfo().sprite();
+        String name = sprite.contents().name().toString();
+        String layer = quad.materialInfo().layer().label();
+        String key = name + "|" + layer;
+        JsonObject e = entries.get(key);
+        if (e == null)
+        {
+            e = new JsonObject();
+            e.add("quads", new JsonArray());
+            JsonArray pos = new JsonArray();
+            pos.add(0f); pos.add(0f); pos.add(0f);
+            e.add("pos", pos);
+            e.addProperty("layer", layer);
+            String tex = textureDataUrl(name, ACTIVE_PACKS);
+            if (tex != null && !tex.isEmpty()) e.addProperty("texture", tex);
+            entries.put(key, e);
+        }
+        JsonArray q = e.getAsJsonArray("quads");
+        JsonArray lights = e.getAsJsonArray("lights");
+        if (lights == null) { lights = new JsonArray(); e.add("lights", lights); }
+        /* colors 必须与 quads 逐 quad 严格对齐（每 quad 4 组 RGB = 12 float）。
+           错位会让页面端用 C[ci] 索引到缺位顶点 → NaN → aCol=NaN → base*=NaN →
+           整块方块渲染成黑色（远处看起来就是「屏幕周边一圈黑雾」）。对齐策略：
+           · 本 quad 任一顶点染色 → 建/补 colors 数组（首次建时把前面所有 quad 回填纯白），本 quad 推真实色；
+           · 本 quad 全白但 colors 已存在（前面有染色 quad）→ 必须补 4 组白占坑；
+           · inst==null（无逐顶点数据）→ 不推 colors，页面端默认纯白、lights=255。 */
+        JsonArray colors = e.getAsJsonArray("colors");
+        Direction dir = quad.direction();
+        int[] argbs = new int[4];
+        boolean quadHasColor = false;
+        for (int vi = 0; vi < 4; vi++)
+        {
+            var p = quad.position(vi);
+            float lx = p.x(), ly = p.y(), lz = p.z();
+            float X = lx + bx, Y = ly + by, Z = lz + bz;
+            float wx = X * WORLD_HSCALE;
+            float wy = (Y - WORLD_SEA) * WORLD_VSCALE + WORLD_VBASE;
+            float wz = Z * WORLD_HSCALE;
+            float u, v;
+            switch (dir)
+            {
+                case UP:    u = lx; v = lz; break;
+                case DOWN:  u = lx; v = 1f - lz; break;
+                case NORTH:
+                case SOUTH: u = lx; v = ly; break;
+                case EAST:
+                case WEST:  u = lz; v = ly; break;
+                default:    u = lx; v = ly; break;
+            }
+            q.add(r3(wx)); q.add(r3(wy)); q.add(r3(wz)); q.add(u); q.add(v);
+
+            if (inst == null) { lights.add(255f); argbs[vi] = 0xFFFFFFFF; continue; }
+            int lc = inst.getLightCoords(vi);
+            int block = (lc >> 4) & 0xF, sky = (lc >> 20) & 0xF;
+            lights.add((float) (block * 16 + sky));
+            int a = inst.getColor(vi);
+            argbs[vi] = a;
+            if ((a & 0x00FFFFFF) != 0x00FFFFFF) quadHasColor = true;
+        }
+        if (inst != null)
+        {
+            if (quadHasColor)
+            {
+                if (colors == null)
+                {
+                    /* 本 entry 首个染色 quad：把前面所有 quad 回填纯白，保证逐 quad 对齐 */
+                    colors = new JsonArray();
+                    int priorQuads = (q.size() / 20) - 1;
+                    for (int k = 0; k < priorQuads; k++)
+                        for (int t = 0; t < 4; t++) { colors.add(255f); colors.add(255f); colors.add(255f); }
+                    e.add("colors", colors);
+                }
+                for (int vi = 0; vi < 4; vi++)
+                {
+                    colors.add((float) ((argbs[vi] >> 16) & 0xFF));
+                    colors.add((float) ((argbs[vi] >> 8) & 0xFF));
+                    colors.add((float) (argbs[vi] & 0xFF));
+                }
+            }
+            else if (colors != null)
+            {
+                /* entry 已有染色 quad，本 quad 全白也得占坑，否则后面索引整体错位 */
+                for (int vi = 0; vi < 4; vi++) { colors.add(255f); colors.add(255f); colors.add(255f); }
+            }
+        }
+    }
+
+    /* ===== 面纹理：从方块模型 json 解析（走 parent 链 + 材质包栈） ===== */
+
+    private static final java.util.HashMap<String, String[]> MODEL_FACE_CACHE = new java.util.HashMap<>();
+    private static final java.util.HashMap<String, String> TEX_URL_CACHE = new java.util.HashMap<>();
+
+    /** 当前场景激活的材质包栈（顺序 = 优先级，空 = 跟随游戏全局激活包，经 getResourceManager 回退）。
+     *  地形/云图纹理读取按此栈解析，使网页预览"还原"游戏当前材质包。 */
+    private static final java.util.ArrayList<String> ACTIVE_PACKS = new java.util.ArrayList<>();
+
+    /** 切换材质包栈：内容变化才清纹理缓存（避免每次推世界都重读几千张图）。 */
+    private static void setActivePacks(java.util.List<String> packs)
+    {
+        java.util.List<String> np = (packs == null) ? java.util.Collections.emptyList() : packs;
+        boolean changed = np.size() != ACTIVE_PACKS.size();
+        if (!changed)
+        {
+            for (int i = 0; i < np.size(); i++)
+            {
+                if (!java.util.Objects.equals(np.get(i), ACTIVE_PACKS.get(i))) { changed = true; break; }
+            }
+        }
+        ACTIVE_PACKS.clear();
+        ACTIVE_PACKS.addAll(np);
+        if (changed)
+        {
+            TEX_URL_CACHE.clear();
+            MODEL_FACE_CACHE.clear();
+        }
+    }
+
+    /** 面纹理引用 → PNG dataURL；找不到返回 ""（网页端会退回方块颜色）。 */
+    private static String textureDataUrl(String ref, java.util.List<String> packs)
+    {
+        if (ref == null || ref.isEmpty() || ref.startsWith("#"))
+        {
+            return "";
+        }
+
+        String cacheKey = ref + "|" + (packs == null ? "" : String.join(",", packs));
+        String hit = TEX_URL_CACHE.get(cacheKey);
+
+        if (hit != null)
+        {
+            return hit;
+        }
+
+        String ns = "minecraft", path = ref;
+        int c = ref.indexOf(':');
+
+        if (c >= 0)
+        {
+            ns = ref.substring(0, c);
+            path = ref.substring(c + 1);
+        }
+
+        byte[] data = readResourceBytes(ns, "textures/" + path + ".png", packs);
+        String out = (data == null || data.length == 0)
+            ? ""
+            : "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(data);
+
+        TEX_URL_CACHE.put(cacheKey, out);
+
+        return out;
+    }
+
+    /** 方块这一面该用哪张纹理的 dataURL。face = "top" / "side"。 */
+    private static String blockFaceTexture(String blockId, String face, java.util.List<String> packs)
+    {
+        String[] faces = blockFaceTextures(blockId, packs);
+        String ref = faces == null ? null : ("top".equals(face) ? faces[0] : faces[1]);
+
+        if (ref != null)
+        {
+            String url = textureDataUrl(ref, packs);
+
+            if (!url.isEmpty())
+            {
+                return url;
+            }
+        }
+
+        /* 模型里没写清 → 按原版命名约定兜底 */
+        String ns = "minecraft";
+        int c = blockId.indexOf(':');
+
+        if (c >= 0)
+        {
+            ns = blockId.substring(0, c);
+        }
+
+        String path = simpleName(blockId);
+        String[] tries = "top".equals(face)
+            ? new String[] { path + "_top", path }
+            : new String[] { path + "_side", path };
+
+        for (String t : tries)
+        {
+            String url = textureDataUrl(ns + ":block/" + t, packs);
+
+            if (!url.isEmpty())
+            {
+                return url;
+            }
+        }
+
+        return "";
+    }
+
+    /** 方块模型 json 的 textures → [上, 侧] 纹理引用；解析不到返回 null。 */
+    private static String[] blockFaceTextures(String blockId, java.util.List<String> packs)
+    {
+        String cacheKey = blockId + "|" + (packs == null ? "" : String.join(",", packs));
+        String[] hit = MODEL_FACE_CACHE.get(cacheKey);
+
+        if (hit != null)
+        {
+            return (hit[0] == null && hit[1] == null) ? null : hit;
+        }
+
+        String ns = "minecraft";
+        int c = blockId.indexOf(':');
+
+        if (c >= 0)
+        {
+            ns = blockId.substring(0, c);
+        }
+
+        java.util.HashMap<String, String> tex = new java.util.HashMap<>();
+        String cur = ns + ":block/" + simpleName(blockId);
+
+        for (int depth = 0; depth < 8 && cur != null; depth++)
+        {
+            String cns = "minecraft", cp = cur;
+            int cc = cur.indexOf(':');
+
+            if (cc >= 0)
+            {
+                cns = cur.substring(0, cc);
+                cp = cur.substring(cc + 1);
+            }
+
+            JsonObject model = readModelJson(cns, cp, packs);
+
+            if (model == null)
+            {
+                break;
+            }
+
+            if (model.has("textures") && model.get("textures").isJsonObject())
+            {
+                for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : model.getAsJsonObject("textures").entrySet())
+                {
+                    if (e.getValue().isJsonPrimitive())
+                    {
+                        /* 子模型优先：先放进来的不被父模型覆盖 */
+                        tex.putIfAbsent(e.getKey(), e.getValue().getAsString());
+                    }
+                }
+            }
+
+            cur = (model.has("parent") && model.get("parent").isJsonPrimitive())
+                ? model.get("parent").getAsString()
+                : null;
+
+            if (cur != null && cur.indexOf(':') < 0)
+            {
+                cur = cns + ":" + cur;
+            }
+        }
+
+        String[] out = {
+            resolveTexRef(tex, "up", "top", "all", "side", "particle"),
+            resolveTexRef(tex, "north", "side", "all", "particle", "top", "up")
+        };
+
+        MODEL_FACE_CACHE.put(cacheKey, out);
+
+        return (out[0] == null && out[1] == null) ? null : out;
+    }
+
+    /** 取第一个存在的纹理变量，并解开 "#xxx" 这种模型内部引用。 */
+    private static String resolveTexRef(java.util.Map<String, String> tex, String... keys)
+    {
+        for (String k : keys)
+        {
+            String v = tex.get(k);
+
+            for (int i = 0; i < 4 && v != null && v.startsWith("#"); i++)
+            {
+                v = tex.get(v.substring(1));
+            }
+
+            if (v != null && !v.startsWith("#"))
+            {
+                return v;
+            }
+        }
+
+        return null;
+    }
+
+    private static JsonObject readModelJson(String ns, String path, java.util.List<String> packs)
+    {
+        try
+        {
+            byte[] data = readResourceBytes(ns, "models/" + path + ".json", packs);
+
+            if (data == null || data.length == 0)
+            {
+                return null;
+            }
+
+            return com.google.gson.JsonParser
+                .parseString(new String(data, java.nio.charset.StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        }
+        catch (Throwable ignored)
+        {
+            return null;
+        }
+    }
+
+    /** 先按材质包栈找（目录 / zip 都支持，靠前的优先），再回落到 MC 已合并的资源。 */
+    private static byte[] readResourceBytes(String ns, String rel, java.util.List<String> packs)
+    {
+        String full = "assets/" + ns + "/" + rel;
+
+        if (packs != null && !packs.isEmpty())
+        {
+            java.io.File dir = new java.io.File(Minecraft.getInstance().gameDirectory, "resourcepacks");
+
+            for (String pk : packs)
+            {
+                if (pk == null || pk.isEmpty() || "vanilla".equalsIgnoreCase(pk))
+                {
+                    continue;
+                }
+
+                byte[] data = readFromPack(new java.io.File(dir, pk), full);
+
+                if (data != null && data.length > 0)
+                {
+                    return data;
+                }
+            }
+        }
+
+        try
+        {
+            var res = Minecraft.getInstance().getResourceManager()
+                .getResource(net.minecraft.resources.Identifier.fromNamespaceAndPath(ns, rel))
+                .orElse(null);
+
+            if (res == null)
+            {
+                return null;
+            }
+
+            try (java.io.InputStream in = res.open())
+            {
+                return in.readAllBytes();
+            }
+        }
+        catch (Throwable ignored)
+        {
+            return null;
+        }
+    }
+
+    /* ===== 生物群系染色（草 / 树叶 / 水，MC 的 vanilla 取值） ===== */
+
+    private static final String[][] GRASS_TINTS = {
+        {"swamp", "6A7039"}, {"jungle", "59C93C"}, {"desert", "BFB755"}, {"savanna", "BFB755"},
+        {"badlands", "90814D"}, {"snow", "80B497"}, {"frozen", "80B497"}, {"grove", "86B783"},
+        {"taiga", "86B783"}, {"dark_forest", "507A32"}, {"birch", "88BB67"}, {"forest", "79C05A"},
+        {"mushroom", "55C93F"}, {"ocean", "8EB971"}, {"river", "8EB971"}, {"beach", "8EB971"},
+        {"stony_shore", "8EB971"}, {"plains", "91BD59"}
+    };
+
+    private static final String[][] FOLIAGE_TINTS = {
+        {"swamp", "6A7039"}, {"jungle", "30BB0B"}, {"desert", "AEA42A"}, {"savanna", "AEA42A"},
+        {"badlands", "9E814D"}, {"snow", "60A17B"}, {"frozen", "60A17B"}, {"grove", "68A464"},
+        {"taiga", "68A464"}, {"dark_forest", "507A32"}, {"birch", "6BA941"}, {"forest", "59AE30"}
+    };
+
+    private static final String[][] WATER_TINTS = {
+        {"swamp", "617B64"}, {"warm", "43D5EE"}, {"lukewarm", "45ADF2"}, {"frozen", "3938C9"},
+        {"cold", "3D57D6"}, {"mangrove", "3A7A6A"}
+    };
+
+    private static String simpleName(String id)
+    {
+        if (id == null)
+        {
+            return "";
+        }
+
+        int c = id.indexOf(':');
+
+        return c >= 0 ? id.substring(c + 1) : id;
+    }
+
+    private static String tintLookup(String[][] table, String biome, String fallback)
+    {
+        if (biome != null && !biome.isEmpty())
+        {
+            String b = simpleName(biome);
+
+            for (String[] row : table)
+            {
+                if (b.contains(row[0]))
+                {
+                    return row[1];
+                }
+            }
+        }
+
+        return fallback;
+    }
+
+    /** 这个方块的这一面该不该染色（返回 6 位 hex，null = 不染）。
+     *  草方块只染顶面 —— 侧面的 grass_block_side 纹理本身已经带草边了。 */
+
+    private static boolean isWaterBlock(String name)
+    {
+        return "water".equals(name) || "flowing_water".equals(name);
+    }
+
+    private static boolean isFoliageBlock(String name)
+    {
+        return name.endsWith("_leaves") || "leaves".equals(name) || "vine".equals(name);
+    }
+
+    /** 原版用"草色"染的那些方块（BlockColors 里注册 grass color 的那批）。 */
+    private static boolean isGrassBlock(String name)
+    {
+        return "grass_block".equals(name) || "grass".equals(name) || "short_grass".equals(name)
+            || "tall_grass".equals(name) || "fern".equals(name) || "large_fern".equals(name)
+            || "sugar_cane".equals(name) || "potted_fern".equals(name);
+    }
+
+    /** 从区块 section 的 biome 调色板里取某方块位置的生物群系名（取不到返回 null）。 */
+
+    /** biome 调色板元素：新版是字符串，老版是 {Name: "..."} 的 compound，两种都兼容。 */
+    private static String paletteName(ListTag palette, int index)
+    {
+        if (index < 0 || index >= palette.size())
+        {
+            return null;
+        }
+
+        try
+        {
+            String s = palette.getString(index).orElse("");
+
+            if (s != null && s.indexOf(':') > 0)
+            {
+                return s;
+            }
+        }
+        catch (Throwable ignored)
+        {}
+
+        try
+        {
+            CompoundTag t = palette.getCompound(index).orElse(null);
+            String s = t == null ? "" : t.getString("Name").orElse("");
+
+            if (s != null && s.indexOf(':') > 0)
+            {
+                return s;
+            }
+        }
+        catch (Throwable ignored)
+        {}
+
+        return null;
+    }
+
+    /** MC 的亮度曲线（0→15：每级 80%），来自 vanilla 的光照表。 */
+
+    /** 从区块 section 的 4bit 光照数组里取一个方块的光照等级（0-15）。
+     *  vanilla 的 nibble 索引 = (y<<8)|(z<<4)|x，偶数低位、奇数高位。 */
+
+    /** MC 方块的原版地图色（defaultMapColor）—— 让网页世界看上去像 MC，
+     *  而不是一片硬编码的绿。失败时回落草地色。 */
+
+    /** 取方块纹理并编码成 PNG data URL。
+     *  先在**场景绑定的材质包栈**里按优先级找（靠前的赢），都没命中再回落
+     *  到 MC 已合并的资源视图（即玩家全局启用的包 + 原版）。 */
+    private static String blockTextureDataUrl(String name, java.util.List<String> packs)
+    {
+        try
+        {
+            net.minecraft.resources.Identifier id = net.minecraft.resources.Identifier.parse(name);
+            String rel = "assets/" + id.getNamespace() + "/textures/block/" + id.getPath() + ".png";
+
+            if (packs != null && !packs.isEmpty())
+            {
+                java.io.File dir = new java.io.File(Minecraft.getInstance().gameDirectory, "resourcepacks");
+
+                for (String pk : packs)
+                {
+                    if (pk == null || pk.isEmpty() || "vanilla".equalsIgnoreCase(pk))
+                    {
+                        continue;
+                    }
+
+                    byte[] data = readFromPack(new java.io.File(dir, pk), rel);
+
+                    if (data != null && data.length > 0)
+                    {
+                        return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(data);
+                    }
+                }
+            }
+
+            net.minecraft.resources.Identifier tex = net.minecraft.resources.Identifier.fromNamespaceAndPath(
+                id.getNamespace(), "textures/block/" + id.getPath() + ".png");
+            var res = Minecraft.getInstance().getResourceManager().getResource(tex).orElse(null);
+
+            if (res == null)
+            {
+                return "";
+            }
+
+            try (java.io.InputStream in = res.open())
+            {
+                return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(in.readAllBytes());
+            }
+        }
+        catch (Throwable ignored)
+        {}
+
+        return "";
+    }
+
+    /** 从一个材质包（目录或 .zip）里读出相对路径的文件，读不到返回 null。 */
+    private static byte[] readFromPack(java.io.File pack, String rel)
+    {
+        try
+        {
+            if (pack.isDirectory())
+            {
+                java.io.File f = new java.io.File(pack, rel);
+
+                return f.isFile() ? java.nio.file.Files.readAllBytes(f.toPath()) : null;
+            }
+
+            if (pack.isFile())
+            {
+                try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(pack))
+                {
+                    java.util.zip.ZipEntry e = zf.getEntry(rel);
+
+                    if (e == null)
+                    {
+                        return null;
+                    }
+
+                    try (java.io.InputStream in = zf.getInputStream(e))
+                    {
+                        return in.readAllBytes();
+                    }
+                }
+            }
+        }
+        catch (Throwable ignored)
+        {}
+
+        return null;
     }
 
     /** Read the texture behind a Link through the asset provider and encode
@@ -5866,6 +8743,11 @@ public class EditorBridge implements IHtmlBridge
 
         var module = BBSMod.getSettings().modules.get("bbs");
         if (module != null) module.save();
+
+        /* 只改设置不推状态，页面永远收不到新的 lang/strings —— 表现就是"切了没反应"。
+           refreshHtml 会把 root.lang + root.strings（EditorStrings.stringsFor(lang)）
+           重新推给页面，renderAll 按新字典重画。 */
+        refreshHtml();
     }
 
     private static int editorReplayIndex()
@@ -5916,6 +8798,27 @@ public class EditorBridge implements IHtmlBridge
         MaterialClip mc = replay.materials.getAllTyped().get(mi);
         BaseValue.edit(film, f -> editor.accept(mc));
         refreshHtml();
+    }
+
+    /** 原版注册表物品 id 全表 —— equip 材质 clip 的物品选择器数据源（前端懒加载，要一次推一次）。 */
+    private static void sendVanillaItems()
+    {
+        List<String> ids = new ArrayList<>();
+
+        for (Identifier id : BuiltInRegistries.ITEM.keySet())
+        {
+            String key = id.getNamespace() + ":" + id.getPath();
+
+            if (!key.equals("minecraft:air"))
+            {
+                ids.add(key);
+            }
+        }
+
+        ids.sort(String.CASE_INSENSITIVE_ORDER);
+
+        MCEFUI.injectScript("window.__vanillaItems=" + new Gson().toJson(ids)
+            + ";if(window.__vanillaItemsLoaded){window.__vanillaItemsLoaded();}");
     }
 
     private static void aeAddMaterial(UIFilmPanel panel, String type)
@@ -6386,11 +9289,212 @@ public class EditorBridge implements IHtmlBridge
     }
 
     /**
+     * 设置某变换通道指定关键帧的缓动类型（引擎原生 Interpolation，非另起一套）。
+     *
+     * interp 取 Interpolations.MAP 的 key（linear / cubic_in / exp_out / bezier ...）；
+     * v1..v4 是缓动自带参数（step 的步数、bezier 的四控制点等），不传即置 0。
+     */
+    private static void aeSetKeyInterp(UIFilmPanel panel, String channel, int index, String interpKey, double v1, double v2, double v3, double v4)
+    {
+        Film film = panel.getData();
+        int ri = editorReplayIndex();
+        if (film == null || ri < 0 || ri >= film.replays.getList().size()) return;
+        Replay replay = film.replays.getList().get(ri);
+        KeyframeChannel<Double> ch = findDoubleChannel(replay, channel);
+        if (ch == null) return;
+        List<Keyframe<Double>> kfs = ch.getKeyframes();
+        if (index < 0 || index >= kfs.size()) return;
+
+        Interpolation interp = kfs.get(index).getInterpolation();
+
+        BaseValue.edit(film, f ->
+        {
+            interp.setInterp(Interpolations.get(interpKey));
+            interp.setV1(v1);
+            interp.setV2(v2);
+            interp.setV3(v3);
+            interp.setV4(v4);
+        });
+
+        actionEditorSelectedChannel = channel;
+        refreshHtml();
+    }
+
+    /**
+     * 设置某变换通道指定关键帧的贝塞尔切线（lx/ly 左切线、rx/ry 右切线，单位分别是 tick 与值偏移）。
+     *
+     * 切线只有在缓动为 bezier 时才被 DoubleKeyframeFactory 消费，这里一并切换，
+     * 免得用户先选 bezier 再拖线两步走。
+     */
+    private static void aeSetKeyBezier(UIFilmPanel panel, String channel, int index, float lx, float ly, float rx, float ry)
+    {
+        Film film = panel.getData();
+        int ri = editorReplayIndex();
+        if (film == null || ri < 0 || ri >= film.replays.getList().size()) return;
+        Replay replay = film.replays.getList().get(ri);
+        KeyframeChannel<Double> ch = findDoubleChannel(replay, channel);
+        if (ch == null) return;
+        List<Keyframe<Double>> kfs = ch.getKeyframes();
+        if (index < 0 || index >= kfs.size()) return;
+
+        Keyframe<Double> kf = kfs.get(index);
+        Interpolation interp = kf.getInterpolation();
+
+        BaseValue.edit(film, f ->
+        {
+            if (!interp.has(Interpolations.BEZIER))
+            {
+                interp.setInterp(Interpolations.BEZIER);
+            }
+
+            kf.lx = lx;
+            kf.ly = ly;
+            kf.rx = rx;
+            kf.ry = ry;
+        });
+
+        actionEditorSelectedChannel = channel;
+        refreshHtml();
+    }
+
+    /**
      * Drop an asset into the active (or first) sequence. Characters use the
      * native "mcpr" ref type; scenes/sequences map to their own types;
      * entity/particle/item use a custom type string (persisted, visualized by
      * the editor's ref list).
      */
+    /**
+     * 把 .bsa 角色定义实例化进当前场景 —— 定义文件只声明"长什么样 + 挂点在哪"，
+     * 实例化仍走原有的建角色路径，所以行为跟手动新建一个角色完全一致。
+     */
+    private static void useActorDef(UIFilmPanel panel, String id)
+    {
+        ActorDefinition def = ActorLibrary.find(id);
+
+        if (def == null)
+        {
+            MCEFUI.injectScript("toast('找不到角色定义: " + id + "', true)");
+
+            return;
+        }
+
+        createCharacter(panel, def.name, "MOB", "action", def.model, true, true, false);
+        MCEFUI.injectScript("toast('已按角色定义创建: " + def.name + "')");
+    }
+
+    /** 自定义物品：加进当前序列。「绑在哪条手」属于项目的配置，不在 .bsi 文件里 —— 那是为了复用。 */
+    private static void useItemDef(EditorBridge bridge, UIFilmPanel panel, String id)
+    {
+        ItemDefinition def = ItemLibrary.find(id);
+
+        if (def == null)
+        {
+            MCEFUI.injectScript("toast('找不到物品定义: " + id + "', true)");
+
+            return;
+        }
+
+        addToCurrent(bridge, "item", def.id);
+        MCEFUI.injectScript("toast('已加入物品: " + def.name + "')");
+    }
+
+    /**
+     * 给一个 .bsa 角色定义加挂点 —— 挂点声明在角色文件里（骨骼名 + 位置 + 角度）。
+     * {@code items_main} 是**数组**：第 1 条主手、第 2 条副手、第 3 条就是"第三手"，想加多少加多少。
+     */
+    private static void addActorSlot(JsonObject req)
+    {
+        String id = req.has("id") ? req.get("id").getAsString() : "";
+        ActorDefinition def = ActorLibrary.find(id);
+
+        if (def == null)
+        {
+            MCEFUI.injectScript("toast('找不到角色定义: " + id + "', true)");
+
+            return;
+        }
+
+        String group = req.has("group") ? req.get("group").getAsString() : "";
+
+        if (group.trim().isEmpty())
+        {
+            MCEFUI.injectScript("toast('骨骼名不能为空', true)");
+
+            return;
+        }
+
+        MapType slot = new MapType();
+
+        slot.put("group", new StringType(group.trim()));
+
+        MapType transform = new MapType();
+
+        transform.put("t", DataStorageUtils.vector3fToData(new Vector3f(
+            number(req, "x"), number(req, "y"), number(req, "z"))));
+        transform.put("r", DataStorageUtils.vector3fToData(new Vector3f(
+            number(req, "rx"), number(req, "ry"), number(req, "rz"))));
+        transform.put("s", DataStorageUtils.vector3fToData(new Vector3f(1F, 1F, 1F)));
+
+        slot.put("transform", transform);
+
+        var existing = def.config.get("items_main");
+        ListType list = existing != null && existing.isList() ? existing.asList() : new ListType();
+
+        list.add(slot);
+        def.config.put("items_main", list);
+
+        ActorLibrary.save(def);
+        ActorLibrary.reload();
+        refreshHtml();
+        MCEFUI.injectScript("toast('已加挂点: " + group.trim() + "')");
+    }
+
+    private static float number(JsonObject req, String key)
+    {
+        try
+        {
+            return req.has(key) ? Float.parseFloat(req.get(key).getAsString()) : 0F;
+        }
+        catch (Throwable ignored)
+        {
+            return 0F;
+        }
+    }
+
+    /** 新建一个 .bsa 角色定义 —— 一个角色一个文件，挂点表留在文件里由用户/插件继续声明。 */
+    private static void createActorDef(String name, String model)
+    {
+        ActorDefinition def = new ActorDefinition();
+
+        def.name = name == null || name.trim().isEmpty()
+            ? ("角色" + (ActorLibrary.getAll().size() + 1)) : name.trim();
+        def.kind = ActorDefinition.KIND_BBSACTOR;
+        def.model = model == null ? "" : model.trim();
+        def.ensureId();
+
+        ActorLibrary.save(def);
+        ActorLibrary.reload();
+        refreshHtml();
+        MCEFUI.injectScript("toast('已创建角色定义: " + def.name + "')");
+    }
+
+    /** 「自动扒原版」：给一个原版物品 id，扒出模型 + 贴图（跟随当前材质包），落成 .bsi 并刷新素材箱。 */
+    private static void importVanillaItem(String itemId)
+    {
+        ItemDefinition def = ItemImporter.importVanilla(itemId);
+
+        if (def == null)
+        {
+            MCEFUI.injectScript("toast('扒取失败: " + itemId + "（没有这个物品？）', true)");
+
+            return;
+        }
+
+        ItemLibrary.reload();
+        refreshHtml();
+        MCEFUI.injectScript("toast('已扒出: " + def.name + "')");
+    }
+
     private static String addToCurrent(EditorBridge bridge, String type, String id)
     {
         SequenceManager sequences = SequenceManager.get();
@@ -6464,7 +9568,6 @@ public class EditorBridge implements IHtmlBridge
             case 'R': /* 缩放/第三人称 */ panel.getController().setPov(4); break;
             case 'C': /* 切片/第一人称 */ panel.getController().setPov(3); break;
             case 'S': /* 吸附/瞬间关键帧 */ panel.getController().toggleInstantKeyframes(); break;
-            case 'F': /* 录制 */ panel.getController().startRecording(null); break;
             case 'T': /* 骨骼/演员控制 */ panel.getController().toggleControl(); break;
             case 'Y': /* 动作模板/创建实体 */ panel.getController().createEntities(); break;
             default: break;
@@ -6619,7 +9722,7 @@ public class EditorBridge implements IHtmlBridge
         return null;
     }
 
-    private static String moveClip(UIFilmPanel panel, String id, int tick)
+    private static String moveClip(UIFilmPanel panel, String id, int tick, String targetReplayId)
     {
         Film film = panel.getData();
 
@@ -6639,15 +9742,143 @@ public class EditorBridge implements IHtmlBridge
         {
             Clip c = findClipById(f, id);
 
-            if (c != null)
+            if (c == null)
             {
-                c.tick.set(Math.max(0, tick));
+                return;
+            }
+
+            /* 拖到别的轨道上 = 换轨（之前只改 tick，条子留在原轨 —— "拖进去找不到条子" 的根因） */
+            if (targetReplayId != null && !targetReplayId.isEmpty()
+                && (owner == null || !targetReplayId.equals(owner.getId())))
+            {
+                Replay target = null;
+
+                for (Replay r : film.replays.getList())
+                {
+                    if (r.getId().equals(targetReplayId))
+                    {
+                        target = r;
+                        break;
+                    }
+                }
+
+                if (target != null && owner != null && target != owner)
+                {
+                    owner.actions.get().remove(c);
+                    target.actions.get().add(c);
+                }
+            }
+
+            c.tick.set(Math.max(0, tick));
+        });
+
+        refreshHtml();
+
+        return "{\"ok\":true}";
+    }
+
+    /** 批量移动（框选 / 对齐播放头）：一次 edit 里设好全部 tick，跳过锁定轨。 */
+    private static void moveClips(UIFilmPanel panel, java.util.List<String> ids, java.util.List<Integer> ticks)
+    {
+        Film film = panel.getData();
+
+        if (film == null || ids == null || ids.isEmpty())
+        {
+            return;
+        }
+
+        BaseValue.edit(film, f ->
+        {
+            for (int i = 0; i < ids.size(); i++)
+            {
+                String id = ids.get(i);
+
+                if (id == null || id.isEmpty() || i >= ticks.size())
+                {
+                    continue;
+                }
+
+                Clip c = findClipById(f, id);
+
+                if (c == null)
+                {
+                    continue;
+                }
+
+                Replay owner = findReplayOwningClip(film, id);
+
+                if (owner != null && owner.locked.get())
+                {
+                    continue;
+                }
+
+                c.tick.set(Math.max(0, ticks.get(i)));
+            }
+        });
+    }
+
+    /** Inspector 小窗的属性回写：title / tick / duration 。 */
+    private static String patchClip(UIFilmPanel panel, String id, String key, com.google.gson.JsonElement value)
+    {
+        Film film = panel.getData();
+
+        if (film == null || id.isEmpty() || key.isEmpty())
+        {
+            return "{\"ok\":false}";
+        }
+
+        BaseValue.edit(film, f ->
+        {
+            Clip c = findClipById(f, id);
+
+            if (c == null)
+            {
+                return;
+            }
+
+            switch (key)
+            {
+                case "title" -> c.title.set(value.getAsString());
+                case "tick" -> c.tick.set(Math.max(0, value.getAsInt()));
+                case "duration" -> c.duration.set(Math.max(1, value.getAsInt()));
+                case "enabled" -> c.enabled.set(value.getAsInt() != 0);
             }
         });
 
         refreshHtml();
 
         return "{\"ok\":true}";
+    }
+
+    /** Inspector 的批量删除：支持多选片段一次删。 */
+    private static void deleteClips(UIFilmPanel panel, java.util.List<String> ids)
+    {
+        Film film = panel.getData();
+
+        if (film == null || ids == null || ids.isEmpty())
+        {
+            return;
+        }
+
+        BaseValue.edit(film, f ->
+        {
+            for (String id : ids)
+            {
+                Clip c = findClipById(f, id);
+
+                if (c == null)
+                {
+                    continue;
+                }
+
+                Replay owner = findReplayOwningClip(film, id);
+
+                if (owner != null)
+                {
+                    owner.actions.get().remove(c);
+                }
+            }
+        });
     }
 
     private static String resizeClip(UIFilmPanel panel, String id, int tick, int duration)
@@ -6792,6 +10023,9 @@ public class EditorBridge implements IHtmlBridge
                 panel.openScene(scene);
 
                 activeSequenceId = null;
+                /* 换了场景，旧的 replay 索引已经无意义；动作编辑器顺手收起，
+                 * 否则它会以全屏遮罩的姿态停在编辑器上面（见 clearActionEditorState）。 */
+                clearActionEditorState();
 
                 /* B: the Java side changed the current scene + active sequence,
                  * but the HTML asset tree is only repainted when we push state.
@@ -6808,9 +10042,38 @@ public class EditorBridge implements IHtmlBridge
         }
     }
 
+    /**
+     * Drop the transient action-editor state.
+     *
+     * These live in static fields and used to survive across editor sessions: leave
+     * the editor with the action editor open, come back, and the state push reports
+     * actionEditorOpen=true — that full-screen overlay then sits on top of the whole
+     * editor, so everything behind it looks frozen (buttons don't react, inputs can't
+     * be typed into, "new scene" never opens). Clearing it on the way out and on every
+     * scene switch keeps "the action editor is open" an explicit user choice.
+     */
+    private static void clearActionEditorState()
+    {
+        actionEditorReplay = -1;
+        actionEditorReplayId = null;
+        actionEditorSelected = -1;
+        actionEditorSelectedChannel = null;
+    }
+
     private static void closeEditor(UIFilmPanel panel)
     {
         UIDashboard dashboard = panel.dashboard;
+
+        clearActionEditorState();
+
+        /* 视口状态是**静态字段，会跨页面残留**：返回 Dashboard 后旧的预览矩形还在，
+           mainPreviewCameraUsable 会把落在旧矩形里的左键全部吞掉 ——
+           Dashboard 的创建按钮正好在那片区域，表现就是"返回仪表页面无法创建任何东西"。
+           回 Dashboard = 没有 3D 预览，这里的视口状态全部作废。 */
+        vpValid = false;
+        vpW = 0;
+        vpH = 0;
+        pagePointerOwner = true;
 
         panel.save();
         dashboard.setPanel(dashboard.getPanel(lingfeng.bbsnext.ui.dashboard.panels.UIProjectsPanel.class));
@@ -7623,11 +10886,11 @@ public class EditorBridge implements IHtmlBridge
        renderer can compute bone matrices. The actor itself is a LivingEntity,
        not a BBS IEntity, and its form has no owner, so we wrap it in a
        StubEntity for geometry extraction only. */
-    private static mchorse.bbs_mod.forms.entities.IEntity formEntityFor(ActorEntity actor)
+    private static lingfeng.bbsnext.forms.entities.IEntity formEntityFor(ActorEntity actor)
     {
         net.minecraft.world.level.Level lvl = actor.level();
         if (lvl == null) lvl = Minecraft.getInstance().level;
-        mchorse.bbs_mod.forms.entities.StubEntity e = new mchorse.bbs_mod.forms.entities.StubEntity(lvl);
+        lingfeng.bbsnext.forms.entities.StubEntity e = new lingfeng.bbsnext.forms.entities.StubEntity(lvl);
         e.setForm(actor.getForm());
         return e;
     }

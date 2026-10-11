@@ -1,10 +1,10 @@
 package lingfeng.bbsnext.camera;
 
-import mchorse.bbs_mod.camera.Camera;
-import mchorse.bbs_mod.camera.clips.overwrite.PathClip;
-import mchorse.bbs_mod.camera.data.Position;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.utils.MathUtils;
+import lingfeng.bbsnext.camera.Camera;
+import lingfeng.bbsnext.camera.clips.overwrite.PathClip;
+import lingfeng.bbsnext.camera.data.Position;
+import lingfeng.bbsnext.ui.film.UIFilmPanel;
+import lingfeng.bbsnext.utils.MathUtils;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 

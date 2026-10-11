@@ -1,6 +1,6 @@
 {
     "required": true,
-    "package": "mchorse.bbs_mod.mixin.client",
+    "package": "lingfeng.bbsnext.mixin.client",
     "compatibilityLevel": "JAVA_21",
     "client": [
         "CameraMixin",
@@ -12,12 +12,11 @@
 
         "LivingEntityMixin",
         "LivingEntityUpdateMixin",
+        "MCEFBrowserMixin",
         "MinecraftServerMixin",
         "MouseHandlerMixin",
         "OptionInstanceMixin",
         "WindowMixin",
-        "AvatarRendererMixin",
-        "LivingEntityRendererMixin",
         "HudRelocateMixin",
         "iris.CustomUniformsAccessor",
         "iris.CustomUniformsBuilderMixin",

@@ -1,0 +1,9 @@
+{
+  "port": 8080,
+  "host": "::",
+  "publicBase": "http://[240e:398:b188:34e0:92c5:f544:3a93:b046]:8080",
+  "dataDir": "data",
+  "sessionTtlDays": 30,
+  "admins": ["REPLACE_WITH_YOUR_MC_UUID"],
+  "devBypass": true
+}

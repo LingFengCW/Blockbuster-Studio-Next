@@ -6,7 +6,7 @@ import com.google.gson.JsonObject;
  * Per-track visual properties that BBS's {@code Replay} does not model natively.
  *
  * <p>These live in the lingfeng layer (a side-table keyed by the stable replay
- * id) so that the original {@code mchorse.bbs_mod} {@code Replay} class is never
+ * id) so that the original {@code lingfeng.bbsnext} {@code Replay} class is never
  * modified. Mirrors the professional NLE model: blend mode, opacity and an
  * After-Effects-style track matte (a source track + luma/alpha mode).</p>
  */

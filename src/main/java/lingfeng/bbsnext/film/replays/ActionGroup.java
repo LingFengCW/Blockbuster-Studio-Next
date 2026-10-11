@@ -1,15 +1,17 @@
 package lingfeng.bbsnext.film.replays;
 
-import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.actions.SuperFakePlayer;
-import mchorse.bbs_mod.actions.types.ActionClip;
-import mchorse.bbs_mod.film.Film;
-import mchorse.bbs_mod.film.replays.Replay;
-import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.settings.values.base.BaseValueGroup;
-import mchorse.bbs_mod.settings.values.core.ValueString;
-import mchorse.bbs_mod.utils.clips.Clip;
-import mchorse.bbs_mod.utils.clips.Clips;
+import lingfeng.bbsnext.BBSMod;
+import lingfeng.bbsnext.actions.SuperFakePlayer;
+import lingfeng.bbsnext.actions.types.ActionClip;
+import lingfeng.bbsnext.actors.ActionBinding;
+import lingfeng.bbsnext.actors.ActorDefinition;
+import lingfeng.bbsnext.film.Film;
+import lingfeng.bbsnext.film.replays.Replay;
+import lingfeng.bbsnext.forms.entities.IEntity;
+import lingfeng.bbsnext.settings.values.base.BaseValueGroup;
+import lingfeng.bbsnext.settings.values.core.ValueString;
+import lingfeng.bbsnext.utils.clips.Clip;
+import lingfeng.bbsnext.utils.clips.Clips;
 
 import net.minecraft.world.entity.LivingEntity;
 
@@ -35,8 +37,16 @@ public class ActionGroup extends ActionClip
     public final ValueString author = new ValueString("author", "");
 
     /** Comma-separated entity/custom-group ids this action is meant for.
-     *  Empty means "applies to any character". */
+     *  Empty means "applies to any character". @deprecated 用 {@link #bindSpec} 代替。 */
+    @Deprecated
     public final ValueString appliesTo = new ValueString("appliesTo", "");
+
+    /**
+     * 绑定声明（绝对 ID 维度）：动作能绑到哪些角色 / 哪些部位。
+     * 存的是 {@link ActionBinding#toJsonString()} 的 JSON 字符串，随动作一起序列化。
+     * 校验走 {@link #getBinding()} → {@link ActionBinding#allows(ActorDefinition)}。
+     */
+    public final ValueString bindSpec = new ValueString(ActionBinding.FIELD, "");
 
     public ActionGroup()
     {
@@ -46,6 +56,19 @@ public class ActionGroup extends ActionClip
         this.add(this.subActions);
         this.add(this.author);
         this.add(this.appliesTo);
+        this.add(this.bindSpec);
+    }
+
+    /** 还原绑定声明；空 / 非法 → 默认 ALL（什么都能绑）。 */
+    public ActionBinding getBinding()
+    {
+        return ActionBinding.parse(this.bindSpec.get());
+    }
+
+    /** 给定角色，本动作能否绑上去（校验入口）。 */
+    public boolean canBind(ActorDefinition actor)
+    {
+        return getBinding().allows(actor);
     }
 
     @Override

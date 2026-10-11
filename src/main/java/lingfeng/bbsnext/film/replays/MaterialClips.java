@@ -1,9 +1,9 @@
 package lingfeng.bbsnext.film.replays;
 
-import mchorse.bbs_mod.forms.entities.IEntity;
-import mchorse.bbs_mod.forms.forms.Form;
-import mchorse.bbs_mod.forms.forms.ModelForm;
-import mchorse.bbs_mod.settings.values.core.ValueList;
+import lingfeng.bbsnext.forms.entities.IEntity;
+import lingfeng.bbsnext.forms.forms.Form;
+import lingfeng.bbsnext.forms.forms.ModelForm;
+import lingfeng.bbsnext.settings.values.core.ValueList;
 
 /**
  * Ordered list of {@link MaterialClip}s owned by a {@link Replay}. Backed by

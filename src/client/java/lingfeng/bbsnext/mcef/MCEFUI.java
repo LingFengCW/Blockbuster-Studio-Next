@@ -1,16 +1,17 @@
 package lingfeng.bbsnext.mcef;
 
-import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.film.UIFilmPanel;
-import mchorse.bbs_mod.ui.framework.UIBaseMenu;
-import mchorse.bbs_mod.ui.framework.UIScreen;
+import lingfeng.bbsnext.BBSMod;
+import lingfeng.bbsnext.ui.dashboard.UIDashboard;
+import lingfeng.bbsnext.ui.film.UIFilmPanel;
+import lingfeng.bbsnext.ui.framework.UIBaseMenu;
+import lingfeng.bbsnext.ui.framework.UIScreen;
 import net.dimaskama.mcef.api.MCEFApi;
 import net.dimaskama.mcef.api.MCEFBrowser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.input.PreeditEvent;
 import com.mojang.blaze3d.textures.GpuTextureView;
 import com.mojang.blaze3d.textures.FilterMode;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -40,8 +41,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
-import mchorse.bbs_mod.ui.supporters.Supporters;
-import mchorse.bbs_mod.ui.supporters.Supporter;
+import lingfeng.bbsnext.ui.supporters.Supporters;
+import lingfeng.bbsnext.ui.supporters.Supporter;
 
 /**
  * MCEF (Minecraft Chromium Embedded Framework) HTML editor integration.
@@ -78,15 +79,7 @@ public class MCEFUI
      * directly via GuiGraphics.blit(GpuTextureView, ...) - no TextureManager
      * wrapper, no GL readback. */
 
-    /* Browser viewport offset on screen, in GUI (scaled) units. The overlay
-     * is positioned at (area.x, area.y); the browser's internal (0,0) maps to
-     * that origin, so input must be made relative before scaling. Without
-     * subtracting this offset, clicks land shifted by the panel's top/left
-     * margin (visibly broken on Y when a toolbar sits above the editor). */
-    private static double browserOffsetX;
-    private static double browserOffsetY;
-
-    /* Last known mouse position (screen GUI units), refreshed on every move.
+    /* Last known mouse position (GUI units), refreshed on every move.
      * Click/release reuse it so the three event sources can never disagree. */
     private static double lastMouseX;
     private static double lastMouseY;
@@ -109,6 +102,17 @@ public class MCEFUI
     public static void setBrowserSuspended(boolean suspended)
     {
         browserSuspended = suspended;
+    }
+
+    /** CEF 离屏渲染时浏览器没有自己的系统窗口，焦点一旦丢掉就再也收不到键盘 ——
+     *  输入框不闪光标、一个字也打不进去（"有时能输入有时不能"就出在这里）。
+     *  把「用户按下鼠标 / 按键 / 输入字符」当作重新把焦点交回浏览器。 */
+    private static void ensureFocus()
+    {
+        if (browser != null)
+        {
+            browser.setFocus(true);
+        }
     }
 
     /* Task #19: 工具栏模式。开启时编辑器中央透明、露出背后的实时世界，原生 blit
@@ -191,8 +195,8 @@ public class MCEFUI
 
     /** Create (or resize) the editor browser. Returns false while the CEF
      *  engine is not ready yet (caller should retry next frame).
-     *  {@code width}/{@code height} are GUI (scaled) units; the browser
-     *  viewport is sized in physical pixels so the texture stays sharp. */
+     *  {@code width}/{@code height} are GUI (scaled) units; they are converted to
+     *  physical pixels for the browser viewport - see {@link #resizeBrowser(int, int)}. */
     public static boolean createBrowser(int width, int height, IHtmlBridge jsBridge)
     {
         MCEFApi mcef = getApi();
@@ -245,7 +249,15 @@ public class MCEFUI
         }
     }
 
-    /** Resize the browser to follow the overlay area (GUI units). */
+    /** 浏览器视口的**物理像素**尺寸。
+     *
+     *  <p>坐标空间只有一条铁律：**传给 {@code resize()} 的尺寸，和送给鼠标事件的坐标，
+     *  必须用同一个换算系数**。MCEF 给 CEF 的 device scale factor 恒为 1.0，CEF 的 view rect
+     *  直接取 {@code resize()} 的值 —— 所以不管选哪种单位，只要两边一致就能点准。</p>
+     *
+     *  <p>这里选**物理像素**（GUI 单位 × guiScale）：编辑器网页是按桌面尺寸排版的，
+     *  换成 GUI 单位会让 CSS 视口缩到 640×360 那种，所有控件看起来大一倍。
+     *  （MCEF 自己的 testmod 用 GUI 单位，是因为它那个演示页本来就是给小视口写的。）</p> */
     public static void resizeBrowser(int width, int height)
     {
         if (browser != null)
@@ -254,7 +266,7 @@ public class MCEFUI
         }
     }
 
-    /** Convert GUI (scaled) units to physical pixels. */
+    /** GUI 单位 → 物理像素（视口尺寸与鼠标事件统一走这里）。 */
     private static int scale(int value)
     {
         double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
@@ -262,29 +274,12 @@ public class MCEFUI
         return Math.max(1, (int) Math.round(value * guiScale));
     }
 
-    /** Record the overlay's top-left screen position (GUI units). Input must
-     *  be made relative to this origin before scaling, otherwise clicks land
-     *  shifted by the panel margins. Called from UIOverlay every frame. */
-    public static void setViewportOffset(double x, double y)
-    {
-        browserOffsetX = x;
-        browserOffsetY = y;
-    }
-
-    /** Map a screen GUI X coordinate to the browser's internal pixel X. */
-    private static int toBrowserX(double screenX)
+    /** 页面坐标（GUI 单位）→ 浏览器视口坐标（物理像素）。 */
+    private static int toView(double value)
     {
         double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
 
-        return (int) Math.round((screenX - browserOffsetX) * guiScale);
-    }
-
-    /** Map a screen GUI Y coordinate to the browser's internal pixel Y. */
-    private static int toBrowserY(double screenY)
-    {
-        double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
-
-        return (int) Math.round((screenY - browserOffsetY) * guiScale);
+        return (int) Math.round(value * guiScale);
     }
 
     public static void close()
@@ -508,6 +503,28 @@ public class MCEFUI
         }
     }
 
+    /** 打开 CEF DevTools（编辑器里按 F12）。JCEF 的 CefBrowser_N 提供 getDevTools()，
+     *  但 {@link CefBrowser} 接口上没有 —— 反射探测，实现没有就静默失败，不影响游戏。 */
+    public static void openDevTools()
+    {
+        if (browser == null) return;
+        try
+        {
+            Object cef = browser.getCefBrowser();
+            java.lang.reflect.Method m = cef.getClass().getMethod("getDevTools");
+            Object dev = m.invoke(cef);
+            if (dev != null)
+            {
+                dev.getClass().getMethod("setVisible", boolean.class).invoke(dev, true);
+                dev.getClass().getMethod("setFocus", boolean.class).invoke(dev, true);
+            }
+        }
+        catch (Throwable t)
+        {
+            System.out.println("[MCEF] devtools unavailable: " + t);
+        }
+    }
+
     public static void clearActiveOverlay(UIOverlay overlay)
     {
         if (activeOverlay == overlay)
@@ -516,12 +533,18 @@ public class MCEFUI
         }
     }
 
+    /** Forward a click to CEF.
+     *
+     *  <p>两套坐标各归各的：**页面里的东西**（预览视口矩形、gizmo 拾取）用 MC 给的 GUI 坐标；
+     *  **CEF** 用物理像素（跟 {@code resize()} 同一个系数，见 {@link #resizeBrowser(int, int)}）。
+     *  {@code doubled} 是 MC 自己的双击标志，原样透传。</p> */
     public static boolean onMouseClicked(UIBaseMenu menu, MouseButtonEvent event, boolean doubled)
     {
         if (activeOverlay != null && activeOverlay.isVisible())
         {
-            /* 预览播放时，在 3D 视口内按下左键 → 启动轨道相机拖拽（旋转），吞掉事件 */
-            if (event.buttonInfo().button() == 0 && EditorBridge.aePreviewCameraStart(toBrowserX(event.x()), toBrowserY(event.y())))
+            /* 预览播放时，在 3D 视口内按下左键 → 启动轨道相机拖拽（旋转），吞掉事件。
+             * 视口矩形是网页报上来的（GUI 单位），所以这里用原坐标。 */
+            if (event.buttonInfo().button() == 0 && EditorBridge.aePreviewCameraStart(event.x(), event.y()))
             {
                 return true;
             }
@@ -531,8 +554,12 @@ public class MCEFUI
                 lastMouseX = event.x();
                 lastMouseY = event.y();
 
+                /* 先把点击交给 CEF，再补焦点 —— 反过来的话 setFocus 可能在 press 之前
+                 * 触发一次 focus 变更，把这一下点击吃掉。 */
                 browser.onMouseClicked(new MouseButtonEvent(
-                    toBrowserX(event.x()), toBrowserY(event.y()), event.buttonInfo()), doubled);
+                    toView(event.x()), toView(event.y()), event.buttonInfo()), doubled);
+
+                ensureFocus();
             }
 
             return true;
@@ -557,7 +584,7 @@ public class MCEFUI
                 lastMouseY = event.y();
 
                 browser.onMouseReleased(new MouseButtonEvent(
-                    toBrowserX(event.x()), toBrowserY(event.y()), event.buttonInfo()));
+                    toView(event.x()), toView(event.y()), event.buttonInfo()));
             }
 
             return true;
@@ -571,7 +598,7 @@ public class MCEFUI
         if (activeOverlay != null && activeOverlay.isVisible())
         {
             /* 预览播放时，在 3D 视口内滚轮 → 沿视线推拉相机（dolly），吞掉事件 */
-            if (EditorBridge.aePreviewCameraScroll(toBrowserX(mouseX), toBrowserY(mouseY), verticalAmount))
+            if (EditorBridge.aePreviewCameraScroll(mouseX, mouseY, verticalAmount))
             {
                 return true;
             }
@@ -581,7 +608,7 @@ public class MCEFUI
                 lastMouseX = mouseX;
                 lastMouseY = mouseY;
 
-                browser.onMouseScrolled(toBrowserX(mouseX), toBrowserY(mouseY), verticalAmount);
+                browser.onMouseScrolled(toView(mouseX), toView(mouseY), verticalAmount);
             }
 
             return true;
@@ -595,7 +622,7 @@ public class MCEFUI
         if (activeOverlay != null && activeOverlay.isVisible())
         {
             /* 预览播放时，轨道相机拖拽进行中 → 旋转相机，吞掉事件 */
-            if (EditorBridge.aePreviewCameraDrag(toBrowserX(x), toBrowserY(y)))
+            if (EditorBridge.aePreviewCameraDrag(x, y))
             {
                 return true;
             }
@@ -605,7 +632,7 @@ public class MCEFUI
                 lastMouseX = x;
                 lastMouseY = y;
 
-                browser.onMouseMoved(toBrowserX(x), toBrowserY(y));
+                browser.onMouseMoved(toView(x), toView(y));
             }
 
             return true;
@@ -616,7 +643,7 @@ public class MCEFUI
 
     /** Pointer motion while a button is held. MC dispatches this through
      *  {@link Screen#mouseDragged}; {@code mouseMoved} only fires with no button
-     *  down. {@link mchorse.bbs_mod.ui.framework.UIScreen} forwarded every other
+     *  down. {@link lingfeng.bbsnext.ui.framework.UIScreen} forwarded every other
      *  input event to CEF but this one, so drag motion never reached the page and
      *  every HTML drag (sliders, timeline clips, keyframes, splitters) as well as
      *  the preview orbit camera was dead as soon as the button went down.
@@ -627,7 +654,7 @@ public class MCEFUI
         if (activeOverlay != null && activeOverlay.isVisible())
         {
             /* 预览播放时，轨道相机拖拽进行中 → 旋转相机，吞掉事件 */
-            if (EditorBridge.aePreviewCameraDrag(toBrowserX(event.x()), toBrowserY(event.y())))
+            if (EditorBridge.aePreviewCameraDrag(event.x(), event.y()))
             {
                 return true;
             }
@@ -637,7 +664,7 @@ public class MCEFUI
                 lastMouseX = event.x();
                 lastMouseY = event.y();
 
-                browser.onMouseMoved(toBrowserX(event.x()), toBrowserY(event.y()));
+                browser.onMouseMoved(toView(event.x()), toView(event.y()));
             }
 
             return true;
@@ -652,6 +679,8 @@ public class MCEFUI
         {
             if (browser != null)
             {
+                ensureFocus();
+
                 browser.onKeyPressed(event);
             }
 
@@ -682,6 +711,10 @@ public class MCEFUI
         {
             if (browser != null)
             {
+                ensureFocus();
+
+                /* 非 ASCII 由 MCEFBrowserMixin 在 MCEF 这一层接住并直接交给页面 ——
+                 * JCEF 的 Java 层没有 IME 接口，CEF 的键事件路径对非 ASCII 不可靠。 */
                 browser.onCharTyped(event);
             }
 
@@ -689,6 +722,73 @@ public class MCEFUI
         }
 
         return false;
+    }
+
+    /** 上一段还没提交的输入法组合串。 */
+    private static String imePending = "";
+
+    /** 系统输入法的组合串（IME preedit）。MC 26.2 把 IME 事件交给「当前文本输入目标」，
+     *  而网页编辑器不是原生控件，所以由 {@link lingfeng.bbsnext.ui.framework.UIScreen}
+     *  转到这里。中文等非 ASCII 字符在 CEF 离屏渲染下走不了键事件，只能从这条路进。
+     *
+     *  <p>刻意**不**做组合串的页面显示、也**不**实现 {@code getFocused()} 去抢焦点 ——
+     *  那等于自造一套输入法：事件一旦不同步，撤不掉的拼音就会留在输入框里，
+     *  玩家自己装的输入法 mod 也会跟着打架。组合串的显示由 MC 自带的
+     *  {@code IMEPreeditOverlay} 负责，这里只取「组合结束时」的最终文本。</p> */
+    public static boolean onImePreedit(UIBaseMenu menu, PreeditEvent event)
+    {
+        if (activeOverlay == null || !activeOverlay.isVisible() || browser == null)
+        {
+            return false;
+        }
+
+        String text = event == null ? "" : event.fullText();
+
+        if (text != null && !text.isEmpty())
+        {
+            /* 组合中：记下来，但不落字 */
+            imePending = text;
+
+            return true;
+        }
+
+        if (!imePending.isEmpty())
+        {
+            String commit = imePending;
+
+            imePending = "";
+
+            insertImeText(commit);
+        }
+
+        return true;
+    }
+
+    /** 把一段文本落进页面里聚焦的输入框。全部转成十六进制转义序列，
+     *  免得中文直接进 JS 字面量时碰到编码转换。 */
+    private static void insertImeText(String text)
+    {
+        StringBuilder q = new StringBuilder(text.length() * 6 + 2);
+
+        q.append('"');
+
+        for (int i = 0; i < text.length(); i++)
+        {
+            char c = text.charAt(i);
+
+            if (c >= 0x20 && c < 0x7F && c != '"' && c != '\\')
+            {
+                q.append(c);
+            }
+            else
+            {
+                q.append(String.format("\\u%04x", (int) c));
+            }
+        }
+
+        q.append('"');
+
+        injectScript("window.__bbsInsertText && window.__bbsInsertText(" + q + ");");
     }
 
     /* -------- rendering -------- */
@@ -775,6 +875,16 @@ public class MCEFUI
                 0.0F, 1.0F, 0.0F, 1.0F,
                 0xFFFFFFFF,
                 context.scissorStack.peek()));
+
+            /* 官方示例同样把浏览器请求的光标交给 MC：CefBrowser 通过
+             * onCursorChange 上报 pointer/text/resize 等，不转交的话悬停
+             * 输入框、可拖拽分隔条时光标形状永远是那个箭头。 */
+            com.mojang.blaze3d.platform.cursor.CursorType cursor = browser.getCursorType();
+
+            if (cursor != null)
+            {
+                context.requestCursor(cursor);
+            }
 
             /* 主预览：当前 film 的所有角色本地渲染进 #mainViewport 矩形
              * （无世界、无实体，详见 EditorBridge.mainPreviewSubmitPip）。 */
@@ -1002,6 +1112,20 @@ public class MCEFUI
 
             copyResource("/assets/bbs/editor/editor_ui.html", dir.resolve(versionedName("editor_ui.html")));
             copyResource("/assets/bbs/editor/dashboard_ui.html", dir.resolve(versionedName("dashboard_ui.html")));
+            copyResource("/assets/bbs/editor/editor.css", dir.resolve("editor.css"));
+
+            /* Editor UI scripts split out of editor_ui.html (see Q1). The HTML
+             * references them with plain relative <script src="editor.js"> tags,
+             * so they must be extracted next to the page or Chromium 404s them
+             * and the whole editor goes blank. Kept unversioned on purpose:
+             * ensureFreshCache() already wipes the entire bbs_editor folder on
+             * every version change, which is the real cache-buster. */
+            copyResource("/assets/bbs/editor/editor.js", dir.resolve("editor.js"));
+            copyResource("/assets/bbs/editor/dock.js", dir.resolve("dock.js"));
+            copyResource("/assets/bbs/editor/mp4-muxer.js", dir.resolve("mp4-muxer.js"));
+            /* three.js 专业渲染后端：glr3.js 依赖全局 THREE，必须在 editor.js 之前加载 */
+            copyResource("/assets/bbs/editor/three.min.js", dir.resolve("three.min.js"));
+            copyResource("/assets/bbs/editor/glr3.js", dir.resolve("glr3.js"));
 
             List<String> svgFiles = listSvgFiles();
 

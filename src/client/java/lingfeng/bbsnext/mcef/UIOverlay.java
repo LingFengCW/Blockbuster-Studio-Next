@@ -1,10 +1,9 @@
 package lingfeng.bbsnext.mcef;
 
-import mchorse.bbs_mod.BBSMod;
 import net.minecraft.client.Minecraft;
-import mchorse.bbs_mod.ui.framework.UIContext;
-import mchorse.bbs_mod.ui.framework.elements.UIElement;
-import mchorse.bbs_mod.utils.colors.Colors;
+import lingfeng.bbsnext.ui.framework.UIContext;
+import lingfeng.bbsnext.ui.framework.elements.UIElement;
+import lingfeng.bbsnext.utils.colors.Colors;
 import com.mojang.blaze3d.textures.GpuTextureView;
 
 /**
@@ -42,11 +41,7 @@ public class UIOverlay extends UIElement
         if (visible)
         {
             this.created = false;
-
-            if (this.area.w > 0 && this.area.h > 0)
-            {
-                this.created = MCEFUI.createBrowser(this.area.w, this.area.h, this.bridge);
-            }
+            this.ensureBrowser();
 
             MCEFUI.setActiveOverlay(this);
         }
@@ -61,6 +56,29 @@ public class UIOverlay extends UIElement
         }
     }
 
+    /** Create the browser at the **full screen** GUI size.
+     *
+     *  <p>Its texture is blitted over the whole screen and input is forwarded in
+     *  the same whole-screen coordinates, so the three must agree - otherwise
+     *  clicks land off target again. {@code UIElement.area} carries this panel's
+     *  own offset/shrink (a top bar sits above the overlay) and must never be
+     *  used as the browser size. */
+    private boolean ensureBrowser()
+    {
+        Minecraft mc = Minecraft.getInstance();
+        int gw = mc.getWindow().getGuiScaledWidth();
+        int gh = mc.getWindow().getGuiScaledHeight();
+
+        if (gw <= 0 || gh <= 0)
+        {
+            return false;
+        }
+
+        this.created = MCEFUI.createBrowser(gw, gh, this.bridge);
+
+        return this.created;
+    }
+
     /** Keep the browser viewport in sync with the actual game window size.
      *  MCEF's OSR texture is reallocated on resize(), so calling it whenever
      *  the window (or fullscreen state) changes is the correct way to keep
@@ -69,7 +87,6 @@ public class UIOverlay extends UIElement
     private int lastGW = -1;
     private int lastGH = -1;
     private int lastGuiScale = -1;
-    private int dbgFrames = 0;
 
     private void syncSize()
     {
@@ -78,14 +95,13 @@ public class UIOverlay extends UIElement
         int gh = mc.getWindow().getGuiScaledHeight();
         int scale = mc.getWindow().getGuiScale();
 
-        /* The browser OSR texture is allocated in physical pixels
-         * (GUI units * guiScale). Entering fullscreen can keep the GUI-unit
-         * dimensions identical while the guiScale changes (e.g. 1280x720
-         * windowed @ scale 2 vs 1920x1080 fullscreen @ scale 3 -> both 640x360
-         * GUI units). The old code only compared GUI width/height, so it never
-         * re-sized the texture and every click landed shifted (input was
-         * multiplied by the new scale, but the browser was still the old pixel
-         * size). Track guiScale too and resize whenever any of them differ. */
+        /* MCEF sizes its OSR texture from the value handed to resize(), in GUI
+         * (scaled) units - the same space MC's Screen works in (see
+         * MCEFUI.resizeBrowser). Track the window size and the guiScale so the
+         * browser follows fullscreen toggles: the GUI-unit dimensions can stay
+         * identical across a mode switch (1280x720 @ scale 2 and 1920x1080 @
+         * scale 3 are both 640x360 GUI units), so comparing width/height alone
+         * would miss it. */
         if (gw != this.lastGW || gh != this.lastGH || scale != this.lastGuiScale)
         {
             this.lastGW = gw;
@@ -107,42 +123,24 @@ public class UIOverlay extends UIElement
             return;
         }
 
-        /* Fallback creation if setVisible ran before the area was known, or
-         * while the CEF engine was still initializing - retry until ready. */
-        if (!this.created && this.area.w > 0 && this.area.h > 0)
+        /* Fallback creation if setVisible ran before the CEF engine was ready. */
+        if (!this.created)
         {
-            this.created = MCEFUI.createBrowser(this.area.w, this.area.h, this.bridge);
+            this.ensureBrowser();
         }
 
         this.syncSize();
 
-        /* The browser frame is composited fullscreen at (0,0) by
-         * MCEFUI.renderBrowser (called from UIScreen with the whole screen's
-         * GUI width/height). Input must use the SAME origin as the render
-         * rect, otherwise clicks land shifted by the panel's top margin
-         * (here area.y ~= 34 because the dashboard root carries the top bar +
-         * actor toolbar above this overlay). So the input offset is pinned to
-         * (0,0) to match the fullscreen blit - this is what makes clicks line
-         * up exactly with what is drawn. */
-        MCEFUI.setViewportOffset(0, 0);
-
         /* The browser frame is composited onto the screen by MCEFUI.renderBrowser,
          * called from UIScreen.extractRenderState (the only path that reaches the
-         * screen on MC 26.2). Here we only draw a dark backdrop until the first
-         * frame is available, so the overlay is visibly active while MCEF warms
-         * up. No direct blit() - it would never draw. */
+         * screen on MC 26.2), fullscreen at (0,0) with the screen's GUI
+         * width/height. Input needs no translation: MC's MouseButtonEvent is
+         * already in GUI units, which is exactly the space MCEF sized itself to
+         * (see MCEFUI.resizeBrowser), so events are forwarded verbatim. Here we
+         * only draw a dark backdrop until the first frame is available, so the
+         * overlay is visibly active while MCEF warms up. No direct blit() - it
+         * would never draw. */
         GpuTextureView view = MCEFUI.getTextureView();
-
-        /* Periodic diagnostic: report whether the GPU texture has appeared yet
-         * (every ~2s for the first ~40s of the overlay being visible). */
-        this.dbgFrames++;
-
-        if (this.dbgFrames <= 20 || this.dbgFrames % 120 == 0)
-        {
-            BBSMod.LOGGER.info("[MCEF-DBG] frame#{} visible={} created={} area=({},{},{},{}) viewNull={} ready={} url={}",
-                this.dbgFrames, this.isVisible(), this.created, this.area.x, this.area.y, this.area.w, this.area.h,
-                view == null, MCEFUI.isReady(), this.bridge.pageUrl());
-        }
 
         if (view == null)
         {

@@ -6,35 +6,47 @@ import com.google.gson.JsonObject;
 import lingfeng.bbsnext.update.UpdateChecker;
 import lingfeng.bbsnext.update.UpdateConfig;
 import lingfeng.bbsnext.update.LiveUi;
-import mchorse.bbs_mod.BBSMod;
-import mchorse.bbs_mod.BBSModClient;
-import mchorse.bbs_mod.l10n.L10n;
-import mchorse.bbs_mod.l10n.keys.IKey;
-import mchorse.bbs_mod.projects.BBSProject;
-import mchorse.bbs_mod.projects.ProjectManager;
-import mchorse.bbs_mod.settings.Settings;
-import mchorse.bbs_mod.settings.ui.UIValueFactory;
-import mchorse.bbs_mod.settings.values.base.BaseValue;
-import mchorse.bbs_mod.settings.values.core.ValueGroup;
-import mchorse.bbs_mod.settings.values.core.ValueLink;
-import mchorse.bbs_mod.settings.values.core.ValueString;
-import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
-import mchorse.bbs_mod.settings.values.numeric.ValueDouble;
-import mchorse.bbs_mod.settings.values.numeric.ValueFloat;
-import mchorse.bbs_mod.settings.values.numeric.ValueInt;
-import mchorse.bbs_mod.settings.values.ui.ValueLanguage;
-import mchorse.bbs_mod.ui.dashboard.UIDashboard;
-import mchorse.bbs_mod.ui.supporters.Supporter;
-import mchorse.bbs_mod.ui.supporters.Supporters;
-import mchorse.bbs_mod.ui.utils.Label;
-import mchorse.bbs_mod.ui.utils.UIUtils;
+import lingfeng.bbsnext.BBSMod;
+import lingfeng.bbsnext.BBSModClient;
+import lingfeng.bbsnext.BBSSettings;
+import lingfeng.bbsnext.data.DataToString;
+import lingfeng.bbsnext.data.types.MapType;
+import lingfeng.bbsnext.l10n.L10n;
+import lingfeng.bbsnext.l10n.keys.IKey;
+import lingfeng.bbsnext.projects.BBSProject;
+import lingfeng.bbsnext.projects.ProjectManager;
+import lingfeng.bbsnext.resources.Link;
+import lingfeng.bbsnext.settings.Settings;
+import lingfeng.bbsnext.settings.ui.UIValueFactory;
+import lingfeng.bbsnext.settings.values.base.BaseValue;
+import lingfeng.bbsnext.settings.values.base.BaseValueGroup;
+import lingfeng.bbsnext.settings.values.core.ValueGroup;
+import lingfeng.bbsnext.settings.values.core.ValueLink;
+import lingfeng.bbsnext.settings.values.core.ValueString;
+import lingfeng.bbsnext.settings.values.numeric.ValueBoolean;
+import lingfeng.bbsnext.settings.values.numeric.ValueDouble;
+import lingfeng.bbsnext.settings.values.numeric.ValueFloat;
+import lingfeng.bbsnext.settings.values.numeric.ValueInt;
+import lingfeng.bbsnext.settings.values.ui.ValueLanguage;
+import lingfeng.bbsnext.ui.dashboard.UIDashboard;
+import lingfeng.bbsnext.ui.supporters.Supporter;
+import lingfeng.bbsnext.ui.supporters.Supporters;
+import lingfeng.bbsnext.ui.utils.Label;
+import lingfeng.bbsnext.ui.utils.UIUtils;
 import lingfeng.bbsnext.ui.dashboard.panels.UIProjectsPanel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 
+import java.io.File;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Java <-> JavaScript bridge for the HTML dashboard (作品库 / project picker).
@@ -174,12 +186,7 @@ public class DashboardBridge implements IHtmlBridge
 
                 for (BaseValue value : category.getAll())
                 {
-                    if (!value.isVisible())
-                    {
-                        continue;
-                    }
-
-                    values.add(this.serializeSetting(value));
+                    this.addSettingValue(values, value, "");
                 }
 
                 cat.add("values", values);
@@ -191,6 +198,41 @@ public class DashboardBridge implements IHtmlBridge
         }
 
         return modules;
+    }
+
+    /** Add one setting to the list. Composite values (`ValueGroup`, e.g. the video
+     *  export settings and the onion skin settings) are expanded **recursively**
+     *  into their children, so every individual field becomes an editable row in
+     *  the page instead of collapsing into one read-only line. */
+    private void addSettingValue(JsonArray out, BaseValue value, String prefix)
+    {
+        if (!value.isVisible())
+        {
+            return;
+        }
+
+        if (value instanceof BaseValueGroup group)
+        {
+            String label = L10n.lang(UIValueFactory.getValueLabelKey(value)).get();
+
+            for (BaseValue child : group.getAll())
+            {
+                this.addSettingValue(out, child, prefix + label + " › ");
+            }
+
+            return;
+        }
+
+        JsonObject o = this.serializeSetting(value);
+
+        if (!prefix.isEmpty())
+        {
+            String title = o.has("title") ? o.get("title").getAsString() : value.getId();
+
+            o.addProperty("title", prefix + title);
+        }
+
+        out.add(o);
     }
 
     /** Describe one setting for the HTML controls: kind, localized label and
@@ -307,6 +349,265 @@ public class DashboardBridge implements IHtmlBridge
         }
 
         return languages;
+    }
+
+    /* ---------------- 语言编辑器（网页版） ----------------
+     * 原生 UILanguageEditorOverlayPanel / L10nUtils 已随原生 UI 一并删除，且不再需要：
+     * L10n.reload() 本身就会读 assets/lang_editor/<lang>/*.json 覆盖当前语言，这就是官方覆盖通道。
+     * 所以这里只做三件事 —— 推全表、写 JSON、管标记，不依赖任何原生工具类。
+     * 「已标记完成」另存 assets/lang_editor_marks/，**绝不能和语言 json 同目录**：
+     * reload 会把该目录下所有 *.json 当译文加载，标记文件会被当成键注进去（原版的老坑）。 */
+
+    private static String langEditRef = L10n.DEFAULT_LANGUAGE;
+
+    /** 读某个语言**自己文件里**的原文（绕开 L10n 的 en_gb 兜底合并，用来判断"这键翻译了没"）。 */
+    private static Map<String, String> readLanguageRaw(String code)
+    {
+        Map<String, String> out = new LinkedHashMap<>();
+
+        if (code == null || code.isEmpty())
+        {
+            return out;
+        }
+
+        try
+        {
+            for (Link link : BBSModClient.getL10n().getAllLinks(code))
+            {
+                try (InputStream stream = BBSMod.getProvider().getAsset(link))
+                {
+                    if (stream == null)
+                    {
+                        continue;
+                    }
+
+                    MapType map = DataToString.mapFromString(lingfeng.bbsnext.utils.IOUtils.readText(stream));
+
+                    if (map == null)
+                    {
+                        continue;
+                    }
+
+                    for (String key : map.keys())
+                    {
+                        out.put(key, map.getString(key));
+                    }
+                }
+            }
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.warn("[Dashboard] could not read language {}: {}", code, t.getMessage());
+        }
+
+        return out;
+    }
+
+    /** 语言编辑器的输出目录（L10n.reload 会读它）。 */
+    private static File langEditFolder(String lang)
+    {
+        return BBSMod.getAssetsPath("lang_editor/" + lang);
+    }
+
+    /** 标记文件刻意放在**另一个**目录，避免被 reload 当成译文加载。 */
+    private static File marksFile(String lang)
+    {
+        return BBSMod.getAssetsPath("lang_editor_marks/" + lang + ".json");
+    }
+
+    private static Set<String> readMarks(String lang)
+    {
+        Set<String> out = new HashSet<>();
+        File file = marksFile(lang);
+
+        if (file.isFile())
+        {
+            try
+            {
+                MapType map = DataToString.mapFromString(lingfeng.bbsnext.utils.IOUtils.readText(file));
+
+                if (map != null)
+                {
+                    out.addAll(map.keys());
+                }
+            }
+            catch (Throwable t)
+            {
+                BBSMod.LOGGER.warn("[Dashboard] could not read language marks: {}", t.getMessage());
+            }
+        }
+
+        return out;
+    }
+
+    private static void writeMarks(String lang, Set<String> marks)
+    {
+        try
+        {
+            MapType map = new MapType(false);
+
+            for (String key : marks)
+            {
+                map.putString(key, "1");
+            }
+
+            File file = marksFile(lang);
+
+            file.getParentFile().mkdirs();
+            DataToString.writeSilently(file, map, true);
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[Dashboard] could not write language marks", t);
+        }
+    }
+
+    /** 把整张语言表推给网页。只在打开/刷新编辑器时调用 —— 上千个键不能塞进每 150ms 的状态推送。 */
+    private void pushLangEditorData()
+    {
+        JsonObject root = new JsonObject();
+
+        try
+        {
+            String lang = BBSSettings.language.get();
+
+            if (lang == null || lang.isEmpty())
+            {
+                lang = BBSModClient.getLanguageKey();
+            }
+
+            Map<String, String> raw = readLanguageRaw(lang);
+            Map<String, String> ref = readLanguageRaw(langEditRef);
+            Set<String> marks = readMarks(lang);
+
+            List<String> allKeys = new ArrayList<>(BBSModClient.getL10n().getStrings().keySet());
+            allKeys.sort(String::compareTo);
+
+            JsonArray keys = new JsonArray();
+            int done = 0;
+
+            for (String key : allKeys)
+            {
+                /* text = 当前生效的译文（含 en_gb 兜底与已保存的覆盖）；orig = 当前语言文件里到底有没有 */
+                String text = BBSModClient.getL10n().getStrings().get(key).content;
+                String orig = raw.get(key);
+                String reference = ref.get(key);
+
+                if (orig != null && !orig.isEmpty())
+                {
+                    done++;
+                }
+
+                JsonObject o = new JsonObject();
+
+                o.addProperty("k", key);
+                o.addProperty("text", text == null ? "" : text);
+                o.addProperty("orig", orig == null ? "" : orig);
+                o.addProperty("ref", reference == null ? "" : reference);
+                o.addProperty("marked", marks.contains(key));
+                keys.add(o);
+            }
+
+            root.addProperty("lang", lang);
+            root.addProperty("ref", langEditRef);
+            root.addProperty("total", allKeys.size());
+            root.addProperty("done", done);
+            root.add("keys", keys);
+            root.add("languages", this.buildLanguages());
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[Dashboard] could not build the language editor data", t);
+            root.addProperty("error", String.valueOf(t.getMessage()));
+        }
+
+        MCEFUI.injectScript("window.bbsLangData && window.bbsLangData(" + GSON.toJson(root) + ");");
+    }
+
+    /** 保存译文：与磁盘上已有文件**合并**后写回，避免第二次保存把上一次的条目冲掉。 */
+    private void saveLangEditor(JsonObject req)
+    {
+        try
+        {
+            String lang = BBSSettings.language.get();
+
+            if (lang == null || lang.isEmpty())
+            {
+                lang = BBSModClient.getLanguageKey();
+            }
+
+            File dir = langEditFolder(lang);
+            File file = new File(dir, lang + ".json");
+            MapType out = new MapType(false);
+
+            if (file.isFile())
+            {
+                MapType existing = DataToString.mapFromString(lingfeng.bbsnext.utils.IOUtils.readText(file));
+
+                if (existing != null)
+                {
+                    for (String key : existing.keys())
+                    {
+                        out.putString(key, existing.getString(key));
+                    }
+                }
+            }
+
+            int n = 0;
+
+            if (req.has("entries") && req.get("entries").isJsonObject())
+            {
+                for (Map.Entry<String, com.google.gson.JsonElement> e : req.getAsJsonObject("entries").entrySet())
+                {
+                    out.putString(e.getKey(), e.getValue().getAsString());
+                    n++;
+                }
+            }
+
+            dir.mkdirs();
+            DataToString.writeSilently(file, out, true);
+
+            /* 立刻让改动生效（reload 会把该目录的 json 覆盖进来） */
+            BBSModClient.getL10n().reload();
+            MCEFUI.pushState();
+
+            BBSMod.LOGGER.info("[Dashboard] language {} saved: {} entries sent, {} total in {}", lang, n, out.keys().size(), file);
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[Dashboard] could not save the language", t);
+        }
+    }
+
+    private void markLangKey(JsonObject req)
+    {
+        try
+        {
+            String lang = BBSSettings.language.get();
+            String key = req.has("key") ? req.get("key").getAsString() : "";
+
+            if (key.isEmpty())
+            {
+                return;
+            }
+
+            Set<String> marks = readMarks(lang);
+
+            if (req.has("marked") && req.get("marked").getAsBoolean())
+            {
+                marks.add(key);
+            }
+            else
+            {
+                marks.remove(key);
+            }
+
+            writeMarks(lang, marks);
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[Dashboard] could not mark the language key", t);
+        }
     }
 
     private JsonObject buildSupporters()
@@ -504,6 +805,42 @@ public class DashboardBridge implements IHtmlBridge
                     {
                         UIUtils.openWebLink(url);
                     }
+
+                    break;
+                }
+                case "langEditOpen":
+                {
+                    this.pushLangEditorData();
+
+                    break;
+                }
+                case "langEditRef":
+                {
+                    langEditRef = req.has("code") && !req.get("code").getAsString().isEmpty()
+                        ? req.get("code").getAsString() : L10n.DEFAULT_LANGUAGE;
+
+                    this.pushLangEditorData();
+
+                    break;
+                }
+                case "langEditSave":
+                {
+                    this.saveLangEditor(req);
+                    this.pushLangEditorData();
+
+                    break;
+                }
+                case "langEditMark":
+                {
+                    this.markLangKey(req);
+
+                    break;
+                }
+                case "langEditFolder":
+                {
+                    String lang = BBSSettings.language.get();
+
+                    UIUtils.openFolder(langEditFolder(lang == null || lang.isEmpty() ? BBSModClient.getLanguageKey() : lang));
 
                     break;
                 }

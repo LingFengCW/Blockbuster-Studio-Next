@@ -1,6 +1,6 @@
 {
   "required": true,
-  "package": "mchorse.bbs_mod.mixin",
+  "package": "lingfeng.bbsnext.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [],
   "injectors": {

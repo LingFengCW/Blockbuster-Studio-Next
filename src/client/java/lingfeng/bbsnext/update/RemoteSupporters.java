@@ -1,7 +1,7 @@
 package lingfeng.bbsnext.update;
 
 import lingfeng.bbsnext.mcef.MCEFUI;
-import mchorse.bbs_mod.BBSMod;
+import lingfeng.bbsnext.BBSMod;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 

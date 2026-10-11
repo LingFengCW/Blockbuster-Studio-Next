@@ -8,29 +8,9 @@
         "McHorse",
         "lemonungood"
     ],
-    "contributors": [
-        "Chryfi (tracker clip)",
-        "FunkyFight (minor features and bug fixes)",
-        "ElGatoPro300 (bug fixes)",
-        "McMiro (Arabic translations)",
-        "Chunk7 (Chinese translations)",
-        "CheesyKirah (German translations)",
-        "aoa (Korean translations)",
-        "Nioum (French translations)",
-        "csabee (Hungarian translations)",
-        "Nikashi33 (Indonesian translations)",
-        "Legoego19 (Polish translations)",
-        "Fanyel (Portuguese translations)",
-        "El_Redstoniano (Spanish translations)",
-        "Sam Su~ (Thai translations)",
-        "Rüyaperest (Turkish translations)",
-        "Kirkus (Ukrainian translations)",
-        "Eleeter (Urdu translations)",
-        "Diobede (Vietnamese translations)"
-    ],
     "contact": {
         "homepage": "https://modrinth.com/mod/bbs-next",
-        "sources": "https://github.com/lemonungood/bbs-next"
+        "sources": "https://github.com/LingFengCW/Blockbuster-Studio-Next"
     },
     "license": "MIT",
     "icon": "assets/bbs/icon.png",
@@ -40,10 +20,10 @@
     "environment": "*",
     "entrypoints": {
         "main": [
-            "mchorse.bbs_mod.BBSMod"
+            "lingfeng.bbsnext.BBSNextMod"
         ],
         "client": [
-            "mchorse.bbs_mod.BBSModClient"
+            "lingfeng.bbsnext.BBSNextModClient"
         ]
     },
     "mixins": [

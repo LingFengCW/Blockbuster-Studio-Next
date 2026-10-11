@@ -36,7 +36,6 @@ public final class EditorStrings
         put("menu.edit", "编辑", "Edit");
         put("menu.view", "视图", "View");
         put("menu.track", "轨道", "Track");
-        put("menu.record", "录制", "Record");
         put("menu.window", "窗口", "Window");
         put("menu.newScene", "新建场景", "New Scene");
         put("menu.newCharacter", "新建角色", "New Character");
@@ -50,7 +49,6 @@ public final class EditorStrings
         put("menu.camThird", "第三人称", "Third Person");
         put("menu.actorControl", "演员控制", "Actor Control");
         put("menu.delSelectedClip", "删除选中剪辑", "Delete Selected Clip");
-        put("menu.toggleRecord", "开始/停止录制", "Start/Stop Recording");
         put("menu.previewPlay", "预览播放", "Preview Playback");
 
         /* ----- slim toolbar ----- */

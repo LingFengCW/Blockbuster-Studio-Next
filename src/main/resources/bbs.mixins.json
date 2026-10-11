@@ -1,17 +1,10 @@
 {
     "required": true,
-    "package": "mchorse.bbs_mod.mixin",
+    "package": "lingfeng.bbsnext.mixin",
     "compatibilityLevel": "JAVA_21",
     "mixins": [
-        "PlayerEntityMixin",
-        "PlayerEntityMorphMixin",
-        "ServerPlayNetworkHandlerMixin",
-        "BlockItemMixin",
         "ServerWorldMixin",
-        "ItemStackMixin",
         "WorldMixin",
-        "LivingEntityMixin",
-        "ServerPlayerEntityMixin",
         "LimbAnimatorAccessor",
         "LevelPropertiesAccessor"
     ],

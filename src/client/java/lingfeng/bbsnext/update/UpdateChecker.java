@@ -1,6 +1,6 @@
 package lingfeng.bbsnext.update;
 
-import mchorse.bbs_mod.BBSMod;
+import lingfeng.bbsnext.BBSMod;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 

@@ -1,8 +1,8 @@
 package lingfeng.bbsnext.film.replays;
 
 import lingfeng.bbsnext.film.replays.LeashStore.LeashLink;
-import mchorse.bbs_mod.settings.values.core.ValueGroup;
-import mchorse.bbs_mod.utils.undo.IUndo;
+import lingfeng.bbsnext.settings.values.core.ValueGroup;
+import lingfeng.bbsnext.utils.undo.IUndo;
 
 /**
  * Undo entry for a leash relationship change on the replay-level side-tables.

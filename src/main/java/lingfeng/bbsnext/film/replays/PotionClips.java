@@ -1,6 +1,6 @@
 package lingfeng.bbsnext.film.replays;
 
-import mchorse.bbs_mod.settings.values.core.ValueList;
+import lingfeng.bbsnext.settings.values.core.ValueList;
 
 /**
  * Ordered list of {@link PotionClip}s owned by a {@link Replay}. Backed by

@@ -117,6 +117,30 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
 .update-toast .row .x:hover{color:var(--c-text);}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--c-success);color:#fff;padding:6px 16px;border-radius:4px;font-size:12px;z-index:99999;opacity:.95;}
 .toast.error{background:var(--c-danger);}
+/* ===== 语言编辑器（翻译工作台）===== */
+.lang-modal{background:var(--c-bg-sub);border:1px solid var(--c-border-2);border-radius:6px;
+  padding:16px;width:min(1180px,94vw);height:min(780px,90vh);display:flex;flex-direction:column;}
+.le-bar{display:flex;align-items:center;gap:8px;margin:10px 0;flex-wrap:wrap;}
+.le-stat{color:var(--c-text-2);font-size:12px;}
+.le-lbl{color:var(--c-text-3);font-size:12px;}
+.le-bar select,.le-bar input{background:var(--c-bg-app);color:var(--c-text);border:1px solid var(--c-border);
+  border-radius:3px;padding:4px 6px;font-size:12px;}
+#leSearch{flex:1;min-width:160px;}
+.le-bar .btn.on{background:var(--c-accent);color:#fff;}
+.le-head,.le-row{display:grid;grid-template-columns:250px minmax(200px,1fr) minmax(160px,1fr) 74px;gap:8px;align-items:start;}
+.le-head{padding:6px 8px;border-bottom:1px solid var(--c-border-2);color:var(--c-text-3);font-size:11px;}
+.le-list{flex:1;overflow-y:auto;min-height:0;border:1px solid var(--c-border);border-radius:5px;background:var(--c-bg);}
+.le-row{padding:6px 8px;border-bottom:1px dashed var(--c-border);}
+.le-k{font-family:Consolas,monospace;font-size:11px;color:var(--c-text-2);word-break:break-all;}
+.le-row.done .le-k::after{content:' ✓';color:var(--c-success);font-weight:700;}
+.le-row.miss .le-k::after{content:' ·缺失';color:var(--c-danger);}
+.le-row textarea,.le-row input{width:100%;background:var(--c-bg-app);color:var(--c-text);
+  border:1px solid var(--c-border);border-radius:3px;padding:4px 6px;font-size:12px;font-family:inherit;}
+.le-r{font-size:11px;color:var(--c-text-3);white-space:pre-wrap;word-break:break-word;}
+.le-m button{font-size:11px;padding:3px 6px;background:var(--c-bg-app);color:var(--c-text-2);
+  border:1px solid var(--c-border);border-radius:3px;cursor:pointer;}
+.le-m button.on{background:var(--c-accent);color:#fff;border-color:var(--c-accent);}
+.le-foot{color:var(--c-text-2);font-size:12px;padding:8px 2px 0;display:flex;align-items:center;gap:10px;}
 </style>
 </head>
 <body>
@@ -215,6 +239,27 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
   <div class="row">
     <button class="btn" id="upBtn">更新</button>
     <span class="x" id="upX">忽略</span>
+  </div>
+</div>
+
+<!-- 语言编辑器（翻译工作台）：入口在设置页的「界面语言」行右侧按钮 -->
+<div class="modal-mask" id="langEditor">
+  <div class="lang-modal">
+    <h3 id="leTitle">语言编辑器</h3>
+    <div class="le-bar">
+      <span class="le-stat" id="leStat">加载中…</span>
+      <label class="le-lbl">参考语言</label>
+      <select id="leRef"></select>
+      <input id="leSearch" placeholder="搜索键或译文…">
+      <button class="btn" id="leMissing">只看缺失</button>
+      <span class="le-stat" style="flex:1"></span>
+      <button class="btn" id="leFolder">打开文件夹</button>
+      <button class="btn" id="leSave" style="background:var(--c-success);color:#fff;">保存</button>
+      <button class="btn" id="leClose">关闭</button>
+    </div>
+    <div class="le-head"><div>键</div><div>译文（当前语言）</div><div>参考</div><div>标记</div></div>
+    <div class="le-list" id="leList"></div>
+    <div class="le-foot"><span id="leDirty" style="color:var(--c-accent-d);font-weight:600;"></span><span id="leFoot">未翻译的键补上译文后点「保存」；保存的文件由 Java 侧与磁盘既有文件合并后写入 lang_editor 目录。</span></div>
   </div>
 </div>
 
@@ -472,6 +517,14 @@ function setRow(modId, v, langs){
     }
     lsel.onchange = function(){ push(this.value); toast('语言已保存，界面文本将在重载后更新'); };
     ctl.appendChild(lsel);
+
+    /* 语言编辑器入口：翻译工作台（原生 UILanguageEditorOverlayPanel 的原生替代） */
+    var leBtn = document.createElement('button');
+    leBtn.className = 'btn';
+    leBtn.style.marginLeft = '8px';
+    leBtn.textContent = '语言编辑器';
+    leBtn.onclick = function(){ leOpen(); };
+    ctl.appendChild(leBtn);
   }
   else if(v.type === 'string'){
     var si = document.createElement('input');
@@ -511,6 +564,49 @@ function renderAll(){
   renderUpdate(s);
   setTab(curTab);
 }
+/* ---------- 非 ASCII 文本落字 ----------
+   非 ASCII（中文等）由 MCEFBrowserMixin 在 MCEF 那一层接住再交到这里，
+   直接落进输入框。
+   ※ 刻意不模拟输入法的组合串（preedit）：那等于自造一套输入法，事件一旦不同步，
+      撤不掉的拼音会留在输入框里；玩家自己装的输入法 mod 也会跟着打架。 */
+
+/* 最后一次鼠标按下命中的输入框。CEF 离屏渲染下 document.activeElement 不一定
+   停在网页的输入框上（焦点可能留在 body），只认它就会"打了字没反应"。 */
+var __lastTextInput = null;
+
+document.addEventListener('mousedown', function(e){
+  var t = e.target;
+  if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !t.disabled && !t.readOnly){
+    __lastTextInput = t;
+  }
+}, true);
+
+function __imeTarget(){
+  var el = __lastTextInput;
+  if(el && el.isConnected && !el.disabled && !el.readOnly) return el;
+  el = document.activeElement;
+  if(!el) return null;
+  var tag = el.tagName;
+  if(tag !== 'INPUT' && tag !== 'TEXTAREA') return null;
+  if(el.disabled || el.readOnly) return null;
+  return el;
+}
+
+window.__bbsInsertText = function(text){
+  var el = __imeTarget();
+  if(!el || !text) return false;
+  var n = el.value.length;
+  var s = (typeof el.selectionStart === 'number' && el.selectionStart !== null) ? el.selectionStart : n;
+  var e = (typeof el.selectionEnd === 'number' && el.selectionEnd !== null) ? el.selectionEnd : s;
+  s = Math.max(0, Math.min(s, n));
+  e = Math.max(s, Math.min(e, n));
+  el.value = el.value.slice(0, s) + text + el.value.slice(e);
+  var p = s + text.length;
+  try{ el.setSelectionRange(p, p); }catch(err){}
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+};
+
 window.__onState = renderAll;
 
 /* 新建作品弹窗 */
@@ -542,6 +638,125 @@ document.getElementById('upBtn').onclick = function(){ send('updateNow'); toast(
 document.getElementById('upX').onclick = function(){ send('dismissUpdate'); document.getElementById('upToast').classList.remove('show'); };
 
 function escapeHtml(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+/* ===== 语言编辑器（翻译工作台）=====
+   原生 UILanguageEditorOverlayPanel 已随原生 UI 删除，这里是它的网页替代，不依赖任何原生工具类：
+   Java 只推一张表、写一个 JSON —— 而写进 assets/lang_editor/<lang>/ 正是 L10n.reload() 自己会读的
+   覆盖通道，所以「保存即生效」不需要额外机制。
+
+   表结构（Java 侧 pushLangEditorData）：
+     { lang, ref, total, done, languages:[{value,title}],
+       keys:[{ k, text, orig, ref, marked }] }
+     text = 当前生效译文（可编辑） / orig = 当前语言**自己文件里**的值（空 = 未翻译）
+     ref  = 参考语言的译文（只读对照） / marked = 已标记完成 */
+var leData = null, leEdited = {}, leMarked = {}, leOnlyMissing = false, leFilter = '', leSavePending = false;
+
+function leDirtyCount(){ var n = 0; for(var k in leEdited){ if(leEdited.hasOwnProperty(k)) n++; } return n; }
+function leSyncDirty(){ var d = document.getElementById('leDirty'); if(d){ var n = leDirtyCount(); d.textContent = n ? ('待保存 ' + n + ' 条改动') : ''; } }
+
+function leOpen(){
+  leEdited = {}; leMarked = {}; leOnlyMissing = false; leFilter = ''; leSavePending = false;
+  var s = document.getElementById('leSearch'); if(s){ s.value = ''; }
+  document.getElementById('leMissing').classList.remove('on');
+  document.getElementById('leList').innerHTML = '<div style="padding:14px;color:var(--c-text-3)">正在从 Java 取语言表…</div>';
+  document.getElementById('leStat').textContent = '加载中…';
+  document.getElementById('langEditor').classList.add('show');
+  send('langEditOpen');
+}
+function leClose(){ document.getElementById('langEditor').classList.remove('show'); }
+
+function leRender(){
+  if(!leData){ return; }
+  var keys = leData.keys || [];
+  var q = leFilter.toLowerCase();
+  var out = [];
+  for(var i = 0; i < keys.length; i++){
+    var e = keys[i];
+    var done = !!(e.orig && e.orig.length);
+    if(leOnlyMissing && done){ continue; }
+    /* 键、当前译文、参考译文三列都参与过滤 —— 按英文原文反查键是最常用的用法 */
+    if(q && e.k.toLowerCase().indexOf(q) < 0
+       && String(e.text || '').toLowerCase().indexOf(q) < 0
+       && String(e.ref || '').toLowerCase().indexOf(q) < 0){ continue; }
+    out.push(e);
+  }
+  var html = '';
+  for(var j = 0; j < out.length; j++){
+    var e2 = out[j];
+    var isDone = !!(e2.orig && e2.orig.length);
+    var isMarked = leMarked[e2.k] === true;
+    var val = leEdited.hasOwnProperty(e2.k) ? leEdited[e2.k] : (e2.text || '');
+    var ctl = (String(val).length >= 60)
+      ? '<textarea data-k="' + escapeHtml(e2.k) + '" rows="3">' + escapeHtml(val) + '</textarea>'
+      : '<input type="text" data-k="' + escapeHtml(e2.k) + '" value="' + escapeHtml(val) + '">';
+    html += '<div class="le-row ' + (isDone ? 'done' : 'miss') + '">'
+      + '<div class="le-k">' + escapeHtml(e2.k) + '</div>'
+      + '<div>' + ctl + '</div>'
+      + '<div class="le-r">' + escapeHtml(e2.ref || '') + '</div>'
+      + '<div class="le-m"><button data-mk="' + escapeHtml(e2.k) + '"' + (isMarked ? ' class="on"' : '') + '>'
+      + (isMarked ? '已标记' : '标记') + '</button></div></div>';
+  }
+  document.getElementById('leList').innerHTML = html || '<div style="padding:14px;color:var(--c-text-3)">没有符合条件的结果</div>';
+  document.getElementById('leStat').textContent =
+    (leData.lang || '') + ' · 已翻译 ' + (leData.done || 0) + '/' + (leData.total || 0) + ' · 显示 ' + out.length + ' 条';
+  leSyncDirty();
+}
+
+/* Java 回推语言表（打开 / 换参考语言 / 保存后各一次） */
+window.bbsLangData = function(d){
+  leData = d || {};
+  if(leData.error){ document.getElementById('leStat').textContent = '读取失败：' + leData.error; return; }
+
+  leMarked = {};
+  (leData.keys || []).forEach(function(e){ if(e.marked){ leMarked[e.k] = true; } });
+
+  var ref = document.getElementById('leRef');
+  var html = '';
+  (leData.languages || []).forEach(function(l){
+    html += '<option value="' + escapeHtml(l.value) + '"' + (l.value === leData.ref ? ' selected' : '') + '>'
+      + escapeHtml(l.title || l.value) + '</option>';
+  });
+  ref.innerHTML = html;
+  document.getElementById('leTitle').textContent = '语言编辑器 · ' + (leData.lang || '');
+
+  /* 保存后 Java 会重推一次，这时才清掉改动缓存；换参考语言不清，避免丢掉正在做的事 */
+  if(leSavePending){ leEdited = {}; leSavePending = false; }
+
+  leRender();
+};
+
+function leSave(){
+  var entries = {}, n = 0;
+  for(var k in leEdited){ if(leEdited.hasOwnProperty(k)){ entries[k] = leEdited[k]; n++; } }
+  if(!n){ toast('没有改动需要保存'); return; }
+  leSavePending = true;
+  send('langEditSave', { entries: entries });
+  toast('已提交 ' + n + ' 条译文，保存后界面文本会重载');
+}
+
+document.getElementById('leClose').onclick = leClose;
+document.getElementById('leSave').onclick = leSave;
+document.getElementById('leFolder').onclick = function(){ send('langEditFolder'); };
+document.getElementById('leRef').onchange = function(){ send('langEditRef', { code: this.value }); };
+document.getElementById('leMissing').onclick = function(){
+  leOnlyMissing = !leOnlyMissing; this.classList.toggle('on', leOnlyMissing); leRender();
+};
+document.getElementById('leSearch').oninput = function(){ leFilter = this.value || ''; leRender(); };
+document.getElementById('leList').addEventListener('input', function(e){
+  var el = e.target;
+  var k = (el && el.getAttribute) ? el.getAttribute('data-k') : null;
+  if(k){ leEdited[k] = el.value; leSyncDirty(); }
+});
+document.getElementById('leList').addEventListener('click', function(e){
+  var btn = (e.target && e.target.closest) ? e.target.closest('button[data-mk]') : null;
+  if(!btn){ return; }
+  var k = btn.getAttribute('data-mk');
+  var on = leMarked[k] !== true;
+  leMarked[k] = on;
+  btn.classList.toggle('on', on);
+  btn.textContent = on ? '已标记' : '标记';
+  send('langEditMark', { key: k, marked: on });
+});
 
 renderAll();
 </script>

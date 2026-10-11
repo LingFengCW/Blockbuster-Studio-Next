@@ -1,0 +1,105 @@
+package lingfeng.bbsnext.ui.film.utils;
+
+import lingfeng.bbsnext.BBSMod;
+import lingfeng.bbsnext.data.types.BaseType;
+import lingfeng.bbsnext.network.ClientNetwork;
+import lingfeng.bbsnext.settings.values.base.BaseValue;
+import lingfeng.bbsnext.ui.film.UIFilmPanel;
+import lingfeng.bbsnext.ui.film.utils.undo.UIFormUndoHandler;
+import lingfeng.bbsnext.utils.Timer;
+import lingfeng.bbsnext.utils.clips.Clips;
+
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Set;
+
+public class UIFilmUndoHandler extends UIFormUndoHandler
+{
+    private Timer actionsTimer = new Timer(100);
+    private Set<BaseValue> syncData = new HashSet<>();
+
+    public UIFilmUndoHandler(UIFilmPanel panel)
+    {
+        super(panel);
+    }
+
+    @Override
+    protected void handleValue(BaseValue value)
+    {
+        super.handleValue(value);
+
+        if (this.isReplayActions(value))
+        {
+            this.syncData.add(value);
+            this.actionsTimer.mark();
+        }
+    }
+
+    @Override
+    protected void handleTimers()
+    {
+        super.handleTimers();
+
+        if (this.actionsTimer.checkReset())
+        {
+            /* 标题屏 / Dashboard 不在任何世界里 —— 这时发同步包直接炸
+               （Cannot send packets when not in game）。跳过本轮，队列不清，
+               等进世界后一起同步。 */
+            if (net.minecraft.client.Minecraft.getInstance().level == null)
+            {
+                return;
+            }
+
+            for (BaseValue syncData : this.syncData)
+            {
+                ClientNetwork.sendSyncData(((UIFilmPanel) this.uiElement).getData().getId(), syncData);
+            }
+
+            this.syncData.clear();
+        }
+    }
+
+    private boolean isReplayActions(BaseValue value)
+    {
+        String path = value.getPath().toString();
+
+        if (
+            path.endsWith("/replays") ||
+            path.endsWith("/keyframes") ||
+            path.contains("/keyframes/x") ||
+            path.contains("/keyframes/y") ||
+            path.contains("/keyframes/z") ||
+            path.contains("/keyframes/item_main_hand") ||
+            path.contains("/keyframes/item_off_hand") ||
+            path.contains("/keyframes/item_head") ||
+            path.contains("/keyframes/item_chest") ||
+            path.contains("/keyframes/item_legs") ||
+            path.contains("/keyframes/item_feet") ||
+            path.endsWith("/actor") ||
+            path.endsWith("/enabled") ||
+            path.endsWith("/form")
+        ) {
+            return true;
+        }
+
+        /* Specifically for overwriting full replay like what's done when recording
+         * data in the world! */
+        if (value.getParent() != null && value.getParent().getId().equals("replays"))
+        {
+            return true;
+        }
+
+        while (value != null)
+        {
+            if (value instanceof Clips clips && clips.getFactory() == BBSMod.getFactoryActionClips())
+            {
+                return true;
+            }
+
+            value = value.getParent();
+        }
+
+        return false;
+    }
+}

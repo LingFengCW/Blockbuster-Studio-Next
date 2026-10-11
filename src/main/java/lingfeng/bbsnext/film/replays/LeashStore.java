@@ -3,7 +3,7 @@ package lingfeng.bbsnext.film.replays;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import mchorse.bbs_mod.BBSMod;
+import lingfeng.bbsnext.BBSMod;
 
 import java.io.File;
 import java.io.IOException;

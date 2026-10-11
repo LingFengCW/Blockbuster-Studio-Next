@@ -35,10 +35,10 @@
     "environment": "*",
     "entrypoints": {
         "main": [
-            "mchorse.bbs_mod.BBSMod"
+            "lingfeng.bbsnext.BBSMod"
         ],
         "client": [
-            "mchorse.bbs_mod.BBSModClient"
+            "lingfeng.bbsnext.BBSModClient"
         ]
     },
     "mixins": [

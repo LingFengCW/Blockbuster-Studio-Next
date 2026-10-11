@@ -36,7 +36,7 @@ public final class ProjectsIconButton
          * (iconOnly=true -> CenteredIcon) returns SpriteIconButton.Builder. */
         SpriteIconButton.Builder builder = SpriteIconButton.builder(
             Component.literal(MARKER),
-            (b) -> mchorse.bbs_mod.BBSModClient.openEditorFlow(null),
+            (b) -> lingfeng.bbsnext.BBSModClient.openEditorFlow(null),
             true
         );
 

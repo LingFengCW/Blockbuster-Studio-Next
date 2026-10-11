@@ -1,9 +1,9 @@
 package lingfeng.bbsnext.film.replays;
 
-import mchorse.bbs_mod.settings.values.core.ValueGroup;
-import mchorse.bbs_mod.settings.values.core.ValueString;
-import mchorse.bbs_mod.settings.values.numeric.ValueBoolean;
-import mchorse.bbs_mod.settings.values.numeric.ValueInt;
+import lingfeng.bbsnext.settings.values.core.ValueGroup;
+import lingfeng.bbsnext.settings.values.core.ValueString;
+import lingfeng.bbsnext.settings.values.numeric.ValueBoolean;
+import lingfeng.bbsnext.settings.values.numeric.ValueInt;
 
 public class PotionClip extends ValueGroup
 {

@@ -1,0 +1,10 @@
+{
+  "name": "bbs-store-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BBS 模板/作品商店后端 (Node + node:sqlite, 零依赖, 绑 IPv6)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  }
+}

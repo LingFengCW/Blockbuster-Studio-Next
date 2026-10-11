@@ -1,0 +1,331 @@
+package lingfeng.bbsnext.graphics.texture;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import lingfeng.bbsnext.BBSMod;
+import lingfeng.bbsnext.client.BBSRendering;
+import lingfeng.bbsnext.resources.AssetProvider;
+import lingfeng.bbsnext.resources.Link;
+import lingfeng.bbsnext.utils.StringUtils;
+import lingfeng.bbsnext.utils.colors.Color;
+import lingfeng.bbsnext.utils.resources.MultiLink;
+import lingfeng.bbsnext.utils.resources.MultiLinkThread;
+import lingfeng.bbsnext.utils.resources.Pixels;
+import lingfeng.bbsnext.utils.watchdog.IWatchDogListener;
+import lingfeng.bbsnext.utils.watchdog.WatchDogEvent;
+
+import java.io.InputStream;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import lingfeng.bbsnext.BBSModClient;
+
+public class TextureManager implements IWatchDogListener
+{
+    public final Map<Link, Texture> textures = new HashMap<>();
+    public final Map<Link, AnimatedTexture> animatedTextures = new HashMap<>();
+    public AssetProvider provider;
+
+    private Texture error;
+    private TextureExtruder extruder = new TextureExtruder();
+    private int tick;
+
+    public TextureManager(AssetProvider provider)
+    {
+        this.provider = provider;
+    }
+
+    public TextureExtruder getExtruder()
+    {
+        return this.extruder;
+    }
+
+    public Texture getError()
+    {
+        if (this.error == null)
+        {
+            try
+            {
+                Pixels pixels = Pixels.fromSize(16, 16);
+                Color a = new Color().set(0xff009fe0);
+                Color b = new Color().set(0xffe00073);
+
+                for (int x = 0; x < pixels.width; x++)
+                {
+                    for (int y = 0; y < pixels.height; y++)
+                    {
+                        Color color = a;
+
+                        if ((x / 4) % 2 == 0 ^ (y / 4) % 2 == 0)
+                        {
+                            color = b;
+                        }
+
+                        pixels.setColor(x, y, color);
+                    }
+                }
+
+                pixels.rewindBuffer();
+
+                Texture texture = new Texture();
+                texture.uploadTexture(pixels);
+                texture.unbind();
+
+                this.error = texture;
+            }
+            catch (Exception e)
+            {
+                BBSModClient.LOGGER.error("Exception", e);
+            }
+        }
+
+        return this.error;
+    }
+
+    public void bindTexture(Link texture)
+    {
+        this.bindTexture(texture, 0);
+    }
+
+    public void bindTexture(Link texture, int unit)
+    {
+        /* [MC 26.2] remember the last bound link, so PiP geometry submission
+         * can pick the correct vanilla-bridged texture */
+        lingfeng.bbsnext.client.PipGeometry.setLastTexture(texture);
+
+        this.bindTexture(this.getTexture(texture), unit);
+    }
+
+    public void bindTexture(Texture texture)
+    {
+        this.bindTexture(texture, 0);
+    }
+
+    public void bindTexture(Texture texture, int unit)
+    {
+        BBSRendering.trackTexture(texture);
+
+        // RenderSystem.setShaderTexture removed; use GL13.glActiveTexture + glBindTexture;
+    }
+
+    public void bind(Link texture)
+    {
+        this.getTexture(texture).bind();
+    }
+
+    public void bind(Link texture, int unit)
+    {
+        this.getTexture(texture).bind(unit);
+    }
+
+    public boolean has(Link link)
+    {
+        return this.getTexture(link) != this.getError();
+    }
+
+    public void delete(Link link)
+    {
+        lingfeng.bbsnext.client.PipGeometry.unbridge(link);
+
+        Texture texture = this.textures.remove(link);
+
+        if (texture != null)
+        {
+            texture.delete();
+        }
+
+        AnimatedTexture animatedTexture = this.animatedTextures.remove(link);
+
+        if (animatedTexture != null)
+        {
+            animatedTexture.delete();
+        }
+    }
+
+    public Texture createTexture(Link link)
+    {
+        return this.createTexture(link, 0);
+    }
+
+    public Texture createTexture(Link link, int filter)
+    {
+        Texture texture = this.textures.get(link);
+
+        if (texture == null || texture == this.getError())
+        {
+            texture = new Texture();
+            texture.setFilter(filter);
+
+            this.textures.put(link, texture);
+        }
+
+        return texture;
+    }
+
+    public Pixels getPixels(Link link) throws Exception
+    {
+        if (link == null)
+        {
+            return null;
+        }
+
+        Pixels pixels;
+
+        if (link instanceof MultiLink)
+        {
+            pixels = MultiLinkThread.getStreamForMultiLink((MultiLink) link);
+        }
+        else
+        {
+            try (InputStream asset = this.provider.getAsset(link))
+            {
+                pixels = Pixels.fromPNGStream(asset);
+            }
+        }
+
+        return pixels;
+    }
+
+    public Texture getTexture(Link link)
+    {
+        return this.getTexture(link, 0);
+    }
+
+    public Texture getTexture(Link link, int filter)
+    {
+        return this.getTexture(link, filter, false);
+    }
+
+    public Texture getTexture(Link link, int filter, boolean silent)
+    {
+        if (link == null)
+        {
+            return this.getError();
+        }
+
+        Texture texture = this.get(link);
+
+        if (texture == null)
+        {
+            try
+            {
+                Pixels pixels = this.getPixels(link);
+
+                if (pixels != null)
+                {
+                    if (!link.source.startsWith("http"))
+                    {
+                        try (InputStream stream = this.provider.getAsset(new Link(link.source, link.path + ".mcmeta")))
+                        {
+                            AnimatedTexture animatedTexture = AnimatedTexture.load(stream, pixels);
+
+                            texture = animatedTexture.getTexture(this.tick);
+
+                            BBSModClient.LOGGER.info("Animated texture \"" + link + "\" was loaded!");
+
+                            this.animatedTextures.put(link, animatedTexture);
+
+                            return texture;
+                        }
+                        catch (Exception e)
+                        {}
+                    }
+
+                    texture = Texture.textureFromPixels(pixels, filter);
+
+                    BBSModClient.LOGGER.info("Texture \"" + link + "\" was loaded!");
+
+                    this.textures.put(link, texture);
+                }
+                else
+                {
+                    this.textures.put(link, this.getError());
+
+                    return this.getError();
+                }
+            }
+            catch (Exception e)
+            {
+                if (!silent)
+                {
+                    BBSModClient.LOGGER.error("Exception", e);
+                }
+
+                texture = this.getError();
+
+                this.textures.put(link, texture);
+            }
+        }
+
+        return texture;
+    }
+
+    private Texture get(Link link)
+    {
+        if (this.animatedTextures.containsKey(link))
+        {
+            Texture texture = this.animatedTextures.get(link).getTexture(this.tick);
+
+            return texture == null ? this.error : texture;
+        }
+
+        return this.textures.get(link);
+    }
+
+    public void delete()
+    {
+        for (Texture texture : this.textures.values())
+        {
+            texture.delete();
+        }
+
+        for (AnimatedTexture animatedTexture : this.animatedTextures.values())
+        {
+            animatedTexture.delete();
+        }
+
+        this.textures.clear();
+        this.animatedTextures.clear();
+        this.extruder.deleteAll();
+    }
+
+    public void update()
+    {
+        this.tick += 1;
+    }
+
+    /**
+     * Watch dog listener implementation. This method should reload any texture
+     * from "assets" source (which is in game's assets folder).
+     */
+    @Override
+    public void accept(Path path, WatchDogEvent event)
+    {
+        Link link = BBSMod.getProvider().getLink(path.toFile());
+
+        if (link == null)
+        {
+            return;
+        }
+
+        if (link.path.endsWith(".mcmeta"))
+        {
+            link = new Link(link.source, StringUtils.removeExtension(link.path));
+        }
+
+        Texture texture = this.textures.remove(link);
+
+        if (texture != null)
+        {
+            texture.delete();
+        }
+
+        AnimatedTexture remove = this.animatedTextures.remove(link);
+
+        if (remove != null)
+        {
+            remove.delete();
+        }
+
+        this.extruder.delete(link);
+    }
+}
