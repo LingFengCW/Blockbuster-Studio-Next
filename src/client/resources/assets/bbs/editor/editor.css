@@ -1,4 +1,10 @@
 :root{ --left-w:200px; --bottom-h:240px;
+  --tl-row-h:38px;        /* 轨道行高（统一比例基准） */
+  --tl-row-h-sm:30px;     /* 紧凑行高（场景属性/材质包轨） */
+  --tl-ruler-h:18px;      /* 时间轴标尺高度 */
+  --tl-playhead-w:2px;    /* 播放头宽度（1px 在低 DPI 下易闪断） */
+  --tl-toolbar-h:30px;    /* 视口/时间轴工具栏高度 */
+  --tl-head-w:120px;      /* 轨道左侧标签栏宽（与 editor.js TL_HEAD_W 保持一致） */
   --c-bg:#fff; --c-bg-app:#eef1f5; --c-bg-sub:#f5f7fa; --c-bg-hover:#eaf2fb; --c-bg-active:#d4e4fb;
   --c-text:#2b2f36; --c-text-2:#6b7280; --c-text-3:#9aa3af;
   --c-border:#d8dde4; --c-border-2:#c7ccd4;
@@ -123,11 +129,11 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
 .tab-add{padding:4px 10px;font-size:12px;cursor:pointer;color:var(--c-text-3);}
 .tab-add:hover{color:var(--c-text);}
 .timeline-body{flex:1;display:flex;flex-direction:column;min-height:0;position:relative;overflow:hidden;}
-.tl-ruler{height:18px;background:var(--c-bg);border-bottom:1px solid var(--c-border);position:relative;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;padding-right:10px;scrollbar-width:none;}
+.tl-ruler{height:var(--tl-ruler-h);background:var(--c-bg);border-bottom:1px solid var(--c-border);position:relative;overflow-x:auto;overflow-y:hidden;flex:0 0 auto;padding-right:10px;scrollbar-width:none;}
 .tl-ruler::-webkit-scrollbar{height:0;display:none;}
 .tl-ruler span{position:absolute;top:2px;font-size:10px;color:var(--c-text-3);}
 .tl-tracks{flex:1;overflow:auto;min-height:0;position:relative;scrollbar-gutter:stable;}
-.track-row{height:38px;background:var(--c-bg);border-radius:4px;margin:5px 0;display:flex;align-items:center;padding-left:10px;font-size:12px;position:relative;border:1px solid transparent;color:var(--c-text);}
+.track-row{height:var(--tl-row-h);background:var(--c-bg);border-radius:4px;margin:5px 0;display:flex;align-items:center;padding-left:10px;font-size:12px;position:relative;border:1px solid transparent;color:var(--c-text);}
 .track-row .track-label{width:110px;color:var(--c-text-3);flex-shrink:0;}
 .track-flags{display:inline-flex;gap:3px;margin-right:6px;flex:0 0 auto;}
 .track-flag{width:20px;height:20px;line-height:18px;text-align:center;border:1px solid var(--c-border-2);background:var(--c-bg);border-radius:3px;cursor:pointer;font-size:11px;padding:0;color:var(--c-text-2);}
@@ -172,8 +178,8 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
 /* v3 timeline leash clip: blue-green, draggable like a normal clip */
 .clip-block.leash-clip{background:linear-gradient(180deg,#1fb6a6,#159e8f);color:#fff;font-size:11px;}
 .clip-block.leash-clip:hover{filter:brightness(1.08);}
-.tl-playhead{position:absolute;top:0;bottom:0;width:1px;background:var(--c-sel);z-index:5;pointer-events:none;}
-.tl-playhead::after{content:"";position:absolute;top:0;left:-4px;border:5px solid transparent;border-top:6px solid var(--c-sel);}
+.tl-playhead{position:absolute;top:0;bottom:0;width:var(--tl-playhead-w);background:var(--c-sel);z-index:5;pointer-events:none;}
+.tl-playhead::after{content:"";position:absolute;top:0;left:calc(var(--tl-playhead-w) / 2 - 4px);border:5px solid transparent;border-top:6px solid var(--c-sel);}
 /* 右键菜单：专业软件风格（分层、入场动画、子菜单箭头、悬停过渡） */
 .context-menu{position:absolute;background:var(--c-bg);border:1px solid var(--c-border-2);border-radius:7px;min-width:188px;z-index:9999;display:none;padding:5px;box-shadow:var(--c-shadow),0 0 0 1px rgba(0,0,0,.02) inset;animation:ctxIn .13s cubic-bezier(.2,.8,.3,1);transform-origin:top left;}
 @keyframes ctxIn{from{opacity:0;transform:scale(.95) translateY(-3px);}to{opacity:1;transform:scale(1) translateY(0);}}
@@ -345,15 +351,31 @@ button:focus-visible{outline:2px solid var(--c-accent);outline-offset:1px;}
 .eq-row input:focus{border-color:var(--c-accent);}
 
 /* B1: 播放器工具栏（置于预览区顶部，z-index 高于绝对定位的预览图层） */
-.vp-toolbar{position:relative;z-index:6;height:30px;background:var(--c-bg-sub);display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid var(--c-border-2);flex:0 0 auto;}
+.vp-toolbar{position:relative;z-index:6;height:var(--tl-toolbar-h);background:var(--c-bg-sub);display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:1px solid var(--c-border-2);flex:0 0 auto;}
 .vp-toolbar button{display:flex;align-items:center;gap:5px;background:var(--c-bg);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:4px 12px;font-size:12px;cursor:pointer;}
 .vp-toolbar button:hover{background:var(--c-accent);color:#fff;}
 .vp-toolbar button.active{background:var(--c-accent);color:#fff;border-color:var(--c-accent);}
 /* B2: 序列工具栏 */
-.tl-toolbar{height:30px;background:var(--c-bg-sub);display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--c-border-2);flex:0 0 auto;}
+.tl-toolbar{height:var(--tl-toolbar-h);background:var(--c-bg-sub);display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--c-border-2);flex:0 0 auto;}
 .tl-toolbar button{display:flex;align-items:center;gap:5px;background:var(--c-bg);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:4px 10px;font-size:12px;cursor:pointer;}
 .tl-toolbar button:hover{background:var(--c-accent);color:#fff;}
 .tl-toolbar button.active{background:var(--c-accent);color:#fff;border-color:var(--c-accent);}
+/* 工具栏分组分隔与弹性占位（替代内联样式） */
+.tl-tb-sep{width:1px;height:18px;background:var(--c-border-2);margin:0 4px;flex:0 0 auto;}
+.tl-tb-flex{flex:1 1 auto;}
+/* 「更多」下拉：收纳低频/高危操作（删除序列、整体关键帧偏移），点开才够得着 */
+.tl-more{position:relative;flex:0 0 auto;}
+.tl-more-menu{position:absolute;top:calc(100% + 4px);left:0;min-width:218px;background:var(--c-bg);border:1px solid var(--c-border-2);border-radius:6px;box-shadow:var(--c-shadow);padding:4px;display:none;z-index:9500;}
+.tl-more.open .tl-more-menu{display:block;}
+.tl-more-menu button{background:none;border:none;box-shadow:none;padding:6px 10px;font-size:12px;color:var(--c-text);border-radius:4px;width:100%;justify-content:flex-start;}
+.tl-more-menu button:hover{background:var(--c-accent);color:#fff;}
+.tl-more-menu .tl-more-item.danger{color:var(--c-danger);}
+.tl-more-menu .tl-more-item.danger:hover{background:var(--c-danger);color:#fff;}
+.tl-more-sep{height:1px;background:var(--c-border);margin:4px 2px;}
+.tl-more-label{font-size:11px;color:var(--c-text-3);padding:4px 10px 2px;}
+.tl-more-row{display:flex;align-items:center;gap:4px;padding:2px 6px 4px;}
+.tl-more-row .kf-add{padding:3px 7px;}
+.tl-more-row input{width:46px;padding:3px 4px;font-size:12px;border:1px solid var(--c-border);border-radius:3px;background:var(--c-bg);color:var(--c-text);}
 /* 动作编辑器预览控制条（aeDock 内，驱动聚焦角色动作实时预览） */
 .ae-preview-bar{display:flex;align-items:center;gap:6px;padding:5px 10px;background:var(--c-bg-sub);border-bottom:1px solid var(--c-border);flex:0 0 auto;}
 .ae-preview-bar button{display:flex;align-items:center;justify-content:center;background:var(--c-bg);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:4px 12px;font-size:12px;cursor:pointer;min-width:52px;}
@@ -519,7 +541,7 @@ body.tb-mode .dock{display:none!important;}
 .sub-lanes{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;}
 .sub-lane{position:relative;height:24px;}
 .sub-lane + .sub-lane{border-top:1px dashed var(--c-border);}
-.lane-tag{position:absolute;left:124px;top:2px;font-size:10px;color:var(--c-text-3);pointer-events:none;z-index:1;background:rgba(255,255,255,.6);padding:0 3px;border-radius:2px;}
+.lane-tag{position:absolute;left:calc(var(--tl-head-w) + 4px);top:2px;font-size:10px;color:var(--c-text-3);pointer-events:none;z-index:1;background:rgba(255,255,255,.6);padding:0 3px;border-radius:2px;}
 .sub-block{position:absolute;top:4px;height:16px;line-height:14px;border-radius:3px;font-size:10px;color:#fff;overflow:hidden;white-space:nowrap;padding:0 4px;cursor:grab;z-index:2;}
 .sub-mat{background:var(--track-equip);}
 .sub-pot{background:var(--track-pot);}
@@ -559,7 +581,7 @@ body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-col
 .status-bar .sb-sep{width:1px;height:14px;background:var(--c-border-2);}
 
 /* 场景属性轨（时间轴最上面）+ 键帧标记 + 键帧属性编辑行（仅选中时出现） */
-.track-row.kind-props{height:30px;}
+.track-row.kind-props{height:var(--tl-row-h-sm);}
 .track-row.kind-props .prop-empty{color:var(--c-text-3);font-size:11px;padding-left:6px;}
 .prop-key{position:absolute;top:4px;min-width:30px;height:20px;margin-left:-15px;padding:0 5px;border-radius:3px;background:var(--c-accent);cursor:grab;box-shadow:0 0 0 1px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;user-select:none;white-space:nowrap;}
 .prop-key.sel{background:var(--c-accent-d);box-shadow:0 0 0 2px var(--c-accent-d);}
@@ -568,7 +590,7 @@ body.tb-mode #btnToolbarMode{ background:var(--c-accent); color:#fff; border-col
 .track-row.props-edit .pe-ctl{display:flex;align-items:center;gap:5px;}
 
 /* 逐帧材质包轨（场景级换皮）+ 关键帧标记 + 包栈编辑行 */
-.track-row.kind-packs{height:30px;}
+.track-row.kind-packs{height:var(--tl-row-h-sm);}
 .track-row.kind-packs .prop-empty{color:var(--c-text-3);font-size:11px;padding-left:6px;}
 .pack-key{position:absolute;top:4px;min-width:30px;height:20px;margin-left:-15px;padding:0 5px;border-radius:3px;background:var(--c-accent);cursor:grab;box-shadow:0 0 0 1px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;user-select:none;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis;}
 .pack-key.sel{background:var(--c-accent-d);box-shadow:0 0 0 2px var(--c-accent-d);}

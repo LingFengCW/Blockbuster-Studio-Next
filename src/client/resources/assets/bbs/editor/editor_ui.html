@@ -80,7 +80,7 @@
     </div>
     <div class="ae-timeline-wrap">
       <div class="ae-preview-bar">
-        <button id="aePrevPlay" type="button" title="播放"><img class="ico" src="svg/gip-play.svg"></button>
+        <button id="aePrevPlay" type="button" title="播放动作编辑器预览" data-i18n-title="ae.playTitle"><img class="ico" src="svg/gip-play.svg"></button>
         <button id="aePrevStop" type="button" title="停止"><img class="ico" src="svg/gip-stop.svg"></button>
         <button id="aePrevToStart" type="button" title="回到起点"><img class="ico" src="svg/gip-first-frame.svg"></button>
         <span class="ae-ptime" id="aePrevTime">0 / 0</span>
@@ -133,23 +133,32 @@
       <div class="tl-toolbar">
         <button id="tlNewSeq" title="新建序列" data-i18n-title="tl.newSeqTitle"><img class="ico" src="svg/plus.svg"></button>
         <button id="tlRenameSeq" title="重命名当前序列" data-i18n-title="tl.renameTitle"><img class="ico" src="svg/rename.svg"></button>
-        <button id="tlDelSeq" title="删除当前序列" data-i18n-title="tl.deleteTitle"><img class="ico" src="svg/gip-trash.svg"></button>
-        <span style="width:1px;height:18px;background:var(--c-border-2);margin:0 4px;"></span>
-        <button id="tlZoomIn" title="放大时间轴" data-i18n-title="tl.zoomInTitle"><img class="ico" src="svg/gip-zoom-in.svg"></button>
+        <div class="tl-more" id="tlMore">
+          <button id="tlMoreBtn" title="更多操作" data-i18n-title="tl.moreTitle"><img class="ico" src="svg/gip-more.svg"></button>
+          <div class="tl-more-menu" id="tlMoreMenu">
+            <button id="tlDelSeq" class="tl-more-item danger" type="button" title="删除当前序列" data-i18n-title="tl.deleteTitle"><img class="ico" src="svg/gip-trash.svg"><span data-i18n="tl.delete">删除</span></button>
+            <div class="tl-more-sep"></div>
+            <div class="tl-more-label" data-i18n="tl.allKeyframes">整体关键帧</div>
+            <div class="tl-more-row">
+              <button id="tlKfAllL" class="kf-add" type="button" title="所有关键帧左移 1 帧" data-i18n-title="tl.shiftLeft"><img class="ico" src="svg/gip-previous-frame.svg"></button>
+              <input id="tlKfAllN" type="number" value="1" title="偏移帧数" data-i18n-title="tl.offsetFrames">
+              <button id="tlKfAllR" class="kf-add" type="button" title="所有关键帧右移 1 帧" data-i18n-title="tl.shiftRight"><img class="ico" src="svg/gip-next-frame.svg"></button>
+              <button id="tlKfAllApply" class="kf-add" type="button" title="按输入帧数偏移所有关键帧" data-i18n="tl.offset" data-i18n-title="tl.offsetTitle">偏移</button>
+            </div>
+          </div>
+        </div>
+        <span class="tl-tb-sep"></span>
         <button id="tlZoomOut" title="缩小时间轴" data-i18n-title="tl.zoomOutTitle"><img class="ico" src="svg/gip-zoom-out.svg"></button>
-        <button id="tlSnap" class="active" title="吸附开关 (S)" data-i18n-title="tl.snapTitle"><img class="ico" src="svg/gip-snap.svg"></button>
+        <input class="tl-zoom-slider" id="tlZoomSlider" type="range" min="0" max="1000" step="1" value="500" title="缩放时间轴（对数刻度）">
+        <span id="tlZoomLbl" class="tl-zoom-lbl">100%</span>
+        <button id="tlZoomIn" title="放大时间轴" data-i18n-title="tl.zoomInTitle"><img class="ico" src="svg/gip-zoom-in.svg"></button>
+        <button id="tlZoomFit" title="适应窗口（按内容铺满）"><img class="ico" src="svg/gip-fit.svg"></button>
+        <span class="tl-tb-sep"></span>
+        <button id="tlSnap" class="active" title="吸附开关 (S)" data-i18n-title="tl.snapTitle"><img class="ico" id="tlSnapIco" src="svg/gip-snap.svg"></button>
         <button id="tlSplit" title="在播放头拆分 (Shift+S)" data-i18n-title="tl.splitTitle"><img class="ico" src="svg/gip-split.svg"></button>
         <button id="tlAddMarker" title="在播放头添加标记 (M)"><img class="ico" src="svg/gip-marker.svg"></button>
-        <button id="tlZoomFit" title="适应窗口（按内容铺满）"><img class="ico" src="svg/gip-fit.svg"></button>
+        <span class="tl-tb-flex"></span>
         <button id="btnMaxTl" title="最大化时间轴"><img class="ico" src="svg/gip-maximize.svg"></button>
-        <input class="tl-zoom-slider" id="tlZoomSlider" type="range" min="0.05" max="8" step="0.01" value="1" title="缩放时间轴（素材变长时下限自动扩展）">
-        <span id="tlZoomLbl" class="tl-zoom-lbl">100%</span>
-        <span style="width:1px;height:18px;background:var(--c-border-2);margin:0 4px;"></span>
-        <span style="font-size:11px;color:var(--c-text-3)" data-i18n="tl.allKeyframes">整体关键帧</span>
-        <button id="tlKfAllL" class="kf-add" type="button" title="所有关键帧左移 1 帧" data-i18n-title="tl.shiftLeft"><img class="ico" src="svg/gip-previous-frame.svg"></button>
-        <button id="tlKfAllR" class="kf-add" type="button" title="所有关键帧右移 1 帧" data-i18n-title="tl.shiftRight"><img class="ico" src="svg/gip-next-frame.svg"></button>
-        <input id="tlKfAllN" type="number" value="1" style="width:48px" title="偏移帧数" data-i18n-title="tl.offsetFrames">
-        <button id="tlKfAllApply" class="kf-add" type="button" title="按输入帧数偏移所有关键帧" data-i18n="tl.offset" data-i18n-title="tl.offsetTitle">偏移</button>
       </div>
       <div class="timeline-tabs">
         <div class="tab-item active" id="tabFilm">主序列</div>

@@ -34,14 +34,14 @@ var BBS_DEFAULT_STRINGS = {
   "tour.prev": "上一步",
   "tour.next": "下一步",
   "tb.play": "播放",
-  "tb.playTitle": "播放/暂停 (空格)",
+  "tb.playTitle": "播放/暂停（主时间轴·空格）",
   "tb.actionEditor": "动作编辑器",
   "tb.hint": "新建功能在「右键素材箱空白处 / 角色右键」里",
   "tb.screenshot": "截图",
   "tl.toStart": "回到开头",
   "tl.toEnd": "跳到结尾",
   "vp.play": "播放",
-  "vp.playTitle": "播放/暂停",
+  "vp.playTitle": "播放/暂停（主时间轴）",
   "clip.none": "无剪切",
   "clip.noneTitle": "剪切蒙版：无",
   "clip.rect": "矩形",
@@ -63,6 +63,11 @@ var BBS_DEFAULT_STRINGS = {
   "tl.zoomOutTitle": "缩小时间轴",
   "tl.snap": "吸附",
   "tl.snapTitle": "吸附开关",
+  "tl.snapOn": "吸附：开 (S)",
+  "tl.snapOff": "吸附：关 (S)",
+  "tl.more": "更多",
+  "tl.moreTitle": "更多操作",
+  "ae.playTitle": "播放动作编辑器预览",
   "tl.allKeyframes": "整体关键帧",
   "tl.shiftLeft": "所有关键帧左移 1 帧",
   "tl.shiftRight": "所有关键帧右移 1 帧",
@@ -367,14 +372,14 @@ var BBS_DEFAULT_STRINGS_EN = {
   "tour.prev": "Back",
   "tour.next": "Next",
   "tb.play": "Play",
-  "tb.playTitle": "Play/Pause (Space)",
+  "tb.playTitle": "Play/Pause (Main Timeline - Space)",
   "tb.actionEditor": "Action Editor",
   "tb.hint": "Use right-click on empty asset-box space or on a character to create new items",
   "tb.screenshot": "Screenshot",
   "tl.toStart": "Back to Start",
   "tl.toEnd": "Jump to End",
   "vp.play": "Play",
-  "vp.playTitle": "Play/Pause",
+  "vp.playTitle": "Play/Pause (Main Timeline)",
   "clip.none": "No Clip",
   "clip.noneTitle": "Clip mask: None",
   "clip.rect": "Rectangle",
@@ -395,6 +400,11 @@ var BBS_DEFAULT_STRINGS_EN = {
   "tl.zoomOutTitle": "Zoom Out Timeline",
   "tl.snap": "Snap",
   "tl.snapTitle": "Snap Toggle",
+  "tl.snapOn": "Snap: On (S)",
+  "tl.snapOff": "Snap: Off (S)",
+  "tl.more": "More",
+  "tl.moreTitle": "More actions",
+  "ae.playTitle": "Play (action editor preview)",
   "tl.splitTitle": "Split at Playhead (Shift+S)",
   "tl.allKeyframes": "All Keyframes",
   "tl.shiftLeft": "Shift all keyframes 1 frame left",
@@ -883,6 +893,7 @@ function applyStaticI18n(){
   for (var j = 0; j < tt.length; j++){ tt[j].setAttribute('title', S(tt[j].getAttribute('data-i18n-title'))); }
   var ph = document.querySelectorAll('[data-i18n-ph]');
   for (var p = 0; p < ph.length; p++){ ph[p].setAttribute('placeholder', S(ph[p].getAttribute('data-i18n-ph'))); }
+  if(typeof updateSnapUI === 'function') updateSnapUI();   /* 吸附提示文案随语言重涂 */
 }
 
 /* ----- HTML 原生弹窗（替代被 MCEF 全屏覆盖挡住的 Swing 命名窗口） ----- */
@@ -1367,7 +1378,14 @@ function addActorSlotDialog(a){
   });
 }
 
-function pxPerTickOf(dur, w){ var base = dur > 0 ? (w - 120) / dur : 1; var px = base * pxPerTickScale; if(!isFinite(px) || px === 0) px = 1; return px; }
+/* 时间轴坐标系统一原点：左侧标签栏宽（.track-label 110px + .track-row 左 padding 10px，
+   与 CSS --tl-head-w 保持一致）。刻度、片段、关键帧、泳道、播放头、标记、吸附线
+   共用 tickToPx()，反向映射用 pxToTick()，改这里即全改，不再各处手写 120。 */
+var TL_HEAD_W = 120;
+function tickToPx(tick, px){ return TL_HEAD_W + tick * px; }
+function pxToTick(x, px){ return (x - TL_HEAD_W) / px; }
+
+function pxPerTickOf(dur, w){ var base = dur > 0 ? (w - TL_HEAD_W) / dur : 1; var px = base * pxPerTickScale; if(!isFinite(px) || px === 0) px = 1; return px; }
 
 /* ===== 时间轴缩放：下限跟着内容走，不再写死 =====
    基准（scale=1）= 整个 duration 恰好铺满可视宽。素材（片段）比 duration 长时，
@@ -1412,7 +1430,7 @@ function zoomToFit(){
   /* 内容没超出 duration 时（span === duration）保持干净的 100%；
      真需要缩小时才留 2px 余量吸收像素取整，避免「差 1px 还得出滚动条」。 */
   var exact = (d > 0 && span > 0) ? (d / span) : 1;
-  var margin = (exact < 1 && w > 122) ? (w - 122) / (w - 120) : 1;
+  var margin = (exact < 1 && w > TL_HEAD_W + 2) ? (w - TL_HEAD_W - 2) / (w - TL_HEAD_W) : 1;
   pxPerTickScale = zoomClamp(exact * margin, s);
   if(t) t.scrollLeft = 0;
   renderTimeline(s); updateZoomLabel(); syncZoomSlider();
@@ -1604,7 +1622,7 @@ function buildTrackRow(s, tr, pxPerTick){
         blk.dataset.id = cl.id;
         if(selectedClips.has(cl.id)){ blk.classList.add('cursor-here'); blk.classList.add('selected'); }
         if(cl.enabled === false) blk.classList.add('clip-disabled');
-        blk.style.left = (120 + cl.tick * pxPerTick) + 'px';
+        blk.style.left = tickToPx(cl.tick, pxPerTick) + 'px';
         blk.style.width = Math.max(20, cl.duration * pxPerTick) + 'px';
         blk.textContent = cl.title || 'clip';
         blk.title = S('clip.opHint');
@@ -1678,7 +1696,7 @@ function appendActorTrackSection(s, allTracks, pxPerTick){
     var blk = document.createElement('div'); blk.className = 'clip-block';
     blk.dataset.id = cl.id;   /* 框选相交测试与组拖动都按 data-id 找块（leash 块无 data-id 自然排除） */
     if(selectedClip === i || selectedClips.has(cl.id)) blk.classList.add('cursor-here');
-    blk.style.left = (120 + cl.tick * pxPerTick) + 'px';
+    blk.style.left = tickToPx(cl.tick, pxPerTick) + 'px';
     blk.style.width = Math.max(20, cl.duration * pxPerTick) + 'px';
     blk.textContent = cl.title || (S('track.clip') + i);
     blk.onclick = function(e){
@@ -1857,7 +1875,7 @@ function addPropKeyAt(ti, tick){
 function startPropKeyDrag(e, ti, fromTick, el, pxPerTick){
   var rect = el.parentNode.getBoundingClientRect();
   el.classList.add('drag');
-  function mv(ev){ var x = ev.clientX - rect.left - 120; var t = Math.max(0, Math.round(x / pxPerTick)); el.style.left = (120 + t*pxPerTick) + 'px'; el.dataset.to = t; }
+  function mv(ev){ var x = ev.clientX - rect.left - TL_HEAD_W; var t = Math.max(0, Math.round(x / pxPerTick)); el.style.left = tickToPx(t, pxPerTick) + 'px'; el.dataset.to = t; }
   function up(){
     document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
     el.classList.remove('drag');
@@ -1896,7 +1914,7 @@ function appendScenePropsTracks(s, pxPerTick){
           var m = document.createElement('div');
           var isSel = window._selPropKey && window._selPropKey.track===ti && window._selPropKey.tick===k.tick;
           m.className = 'prop-key' + (isSel ? ' sel' : '');
-          m.style.left = (120 + k.tick*pxPerTick) + 'px';
+          m.style.left = tickToPx(k.tick, pxPerTick) + 'px';
           m.title = '场景属性关键帧 @' + k.tick + '（缓动：' + (k.easing||'linear') + '）· 拖动移动 · 单击选中 · 双击改值 · 右键删除';
           m.textContent = lightFmt(k.light ? k.light.time : 0.5);
           m.onmousedown = function(e){ if(e.button !== 0) return; e.stopPropagation(); startPropKeyDrag(e, ti, k.tick, m, pxPerTick); };
@@ -1910,7 +1928,7 @@ function appendScenePropsTracks(s, pxPerTick){
         var t = e.target;
         if(t !== row && !(t.classList && t.classList.contains('prop-empty'))) return;
         var rect = row.getBoundingClientRect();
-        var tick = Math.max(0, Math.round((e.clientX - rect.left - 120) / pxPerTick));
+        var tick = Math.max(0, Math.round((e.clientX - rect.left - TL_HEAD_W) / pxPerTick));
         addPropKeyAt(ti, tick);
       });
       tracksEl.appendChild(row);
@@ -1953,7 +1971,7 @@ function appendScenePackTracks(s, pxPerTick){
           var m = document.createElement('div');
           var isSel = window._selPackKey && window._selPackKey.track===ti && window._selPackKey.tick===k.tick;
           m.className = 'pack-key' + (isSel ? ' sel' : '');
-          m.style.left = (120 + k.tick*pxPerTick) + 'px';
+          m.style.left = tickToPx(k.tick, pxPerTick) + 'px';
           var label = (k.packs && k.packs.length) ? k.packs.join(',') : '∅';
           m.title = '材质包关键帧 @' + k.tick + '：' + label + ' · 拖动移动 · 单击选中 · 双击改包栈 · 右键删除';
           m.textContent = label;
@@ -1983,7 +2001,7 @@ function appendScenePackTracks(s, pxPerTick){
         var t = e.target;
         if(t !== row && !(t.classList && t.classList.contains('prop-empty'))) return;
         var rect = row.getBoundingClientRect();
-        var tick = Math.max(0, Math.round((e.clientX - rect.left - 120) / pxPerTick));
+        var tick = Math.max(0, Math.round((e.clientX - rect.left - TL_HEAD_W) / pxPerTick));
         addPackKeyAt(ti, tick);
       });
       tracksEl.appendChild(row);
@@ -2023,7 +2041,7 @@ function startPackKeyDrag(e, ti, fromTick, el, pxPerTick){
   function mv(ev){
     var dx = ev.clientX - x0;
     var nt = Math.max(0, fromTick + Math.round(dx / pxPerTick));
-    el.style.left = (120 + nt*pxPerTick) + 'px';
+    el.style.left = tickToPx(nt, pxPerTick) + 'px';
     el.dataset.to = String(nt);
   }
   function up(){
@@ -2068,7 +2086,7 @@ function buildSubTimeline(s, tr, pxPerTick){
     lane.onclick = function(e){
       if(e.target !== lane) return;
       var x = e.clientX - lane.getBoundingClientRect().left;
-      var tick = Math.max(0, Math.round((x - 120) / pxPerTick));
+      var tick = Math.max(0, Math.round((x - TL_HEAD_W) / pxPerTick));
       send('setCursor', { tick: tick });
       renderTimeline(window.bbsState || s);
     };
@@ -2090,7 +2108,7 @@ function buildSubTimeline(s, tr, pxPerTick){
   (slice.channels || []).forEach(function(ch){
     (ch.keyframes || []).forEach(function(k){
       var d = document.createElement('div'); d.className = 'sub-kf';
-      d.style.left = (120 + k.tick * pxPerTick) + 'px';
+      d.style.left = tickToPx(k.tick, pxPerTick) + 'px';
       d.title = ch.id + ' @' + k.tick + ' = ' + (typeof k.value === 'number' ? Math.round(k.value * 100) / 100 : k.value);
       d.onmousedown = function(e){
         startDrag(e, function(delta){
@@ -2102,14 +2120,14 @@ function buildSubTimeline(s, tr, pxPerTick){
       laneK.appendChild(d);
     });
   });
-  var ph = document.createElement('div'); ph.className = 'sub-ph'; ph.style.left = (120 + cursor * pxPerTick) + 'px';
+  var ph = document.createElement('div'); ph.className = 'sub-ph'; ph.style.left = tickToPx(cursor, pxPerTick) + 'px';
   laneK.appendChild(ph);
 
   /* 泳道②材质 */
   var laneM = mkLane('材质');
   (slice.materials || []).forEach(function(m){
     var b = document.createElement('div'); b.className = 'sub-block sub-mat';
-    b.style.left = (120 + m.tick * pxPerTick) + 'px';
+    b.style.left = tickToPx(m.tick, pxPerTick) + 'px';
     b.style.width = Math.max(14, m.duration * pxPerTick) + 'px';
     b.textContent = m.label || '材质';
     if(m.enabled === false) b.classList.add('off');
@@ -2126,7 +2144,7 @@ function buildSubTimeline(s, tr, pxPerTick){
   var laneP = mkLane('药水');
   (slice.potions || []).forEach(function(p){
     var b = document.createElement('div'); b.className = 'sub-block sub-pot';
-    b.style.left = (120 + p.tick * pxPerTick) + 'px';
+    b.style.left = tickToPx(p.tick, pxPerTick) + 'px';
     b.style.width = Math.max(14, p.duration * pxPerTick) + 'px';
     b.textContent = p.label || '药水';
     if(p.enabled === false) b.classList.add('off');
@@ -2144,7 +2162,7 @@ function buildSubTimeline(s, tr, pxPerTick){
     var lane = mkLane(ln.title || ln.id);
     (ln.items || []).forEach(function(it, ii){
       var b = document.createElement('div'); b.className = 'sub-block sub-plug';
-      b.style.left = (120 + (it.tick || 0) * pxPerTick) + 'px';
+      b.style.left = tickToPx(it.tick || 0, pxPerTick) + 'px';
       b.style.width = Math.max(14, (it.duration || 1) * pxPerTick) + 'px';
       if(it.color) b.style.background = '#' + String(it.color).replace('#', '');
       b.textContent = it.label || ln.id;
@@ -2212,7 +2230,7 @@ function renderTimeline(s){
   var w = tracksEl.clientWidth;
   var pxPerTick = pxPerTickOf(dur, w);
   for(var t = 0; t <= dur; t += Math.max(1, Math.round(dur / 10))){
-    var sp = document.createElement('span'); sp.style.left = (120 + t * pxPerTick) + 'px'; sp.textContent = t; ruler.appendChild(sp);
+    var sp = document.createElement('span'); sp.style.left = tickToPx(t, pxPerTick) + 'px'; sp.textContent = t; ruler.appendChild(sp);
   }
   /* tracks —— 重建前记住横向滚动位置（否则每次重画 scrollLeft 都被清零跳回开头） */
   var tlScroll = tracksEl.scrollLeft;
@@ -2245,16 +2263,16 @@ function renderTimeline(s){
   }
   /* playhead */
   var playhead = document.getElementById('playhead');
-  playhead.style.left = (120 + cursor * pxPerTick) + 'px';
+  playhead.style.left = tickToPx(cursor, pxPerTick) + 'px';
   /* 恢复横向滚动（重建会清零 scrollLeft）；播放中自动跟随播放头，避免播放头跑出可视区（必剪手感） */
   tracksEl.scrollLeft = tlScroll;
   if (window.__tlPlaying)
   {
-    var phX = 120 + cursor * pxPerTick;
-    var leftEdge = tracksEl.scrollLeft + 120;
+    var phX = tickToPx(cursor, pxPerTick);
+    var leftEdge = tracksEl.scrollLeft + TL_HEAD_W;
     var rightEdge = tracksEl.scrollLeft + tracksEl.clientWidth;
     var m = 48;
-    if (phX < leftEdge + m) tracksEl.scrollLeft = Math.max(0, phX - 120 - m);
+    if (phX < leftEdge + m) tracksEl.scrollLeft = Math.max(0, phX - TL_HEAD_W - m);
     else if (phX > rightEdge - m) tracksEl.scrollLeft = phX - tracksEl.clientWidth + m;
   }
   /* v3: overlay leash clips onto their replay lanes */
@@ -4392,14 +4410,45 @@ document.getElementById('clipCircle').onclick = function(){ setClipShape('circle
 /* ----- B2: 序列工具栏 ----- */
 document.getElementById('tlNewSeq').onclick = function(){ openCreateModal('newSequence'); };
 document.getElementById('tlRenameSeq').onclick = function(){ var s = window.bbsState || {}; if(!s.activeSequence) return; send('renameSequence', { id: s.activeSequence }); };
-  tlDelSeq.onclick = function(){ var s = window.bbsState || {}; if(!s.activeSequence) return; confirmDialog(S('dlg.deleteSeq'), S('dlg.deleteSeqMsg1') + seqNameById(s, s.activeSequence) + S('dlg.deleteSeqMsg2'), function(){ send('deleteSequence', { id: s.activeSequence }); }); };
-  var kfL = document.getElementById('tlKfAllL'); if(kfL) kfL.onclick = function(){ send('shiftAllKeyframes', { tick: -1 }); };
-  var kfR = document.getElementById('tlKfAllR'); if(kfR) kfR.onclick = function(){ send('shiftAllKeyframes', { tick: 1 }); };
-  var kfA = document.getElementById('tlKfAllApply'); if(kfA) kfA.onclick = function(){ var n = parseInt(document.getElementById('tlKfAllN').value) || 0; if(n) send('shiftAllKeyframes', { tick: n }); };
+var tlDelSeq = document.getElementById('tlDelSeq');
+if(tlDelSeq) tlDelSeq.onclick = function(){ var s = window.bbsState || {}; if(!s.activeSequence) return; confirmDialog(S('dlg.deleteSeq'), S('dlg.deleteSeqMsg1') + seqNameById(s, s.activeSequence) + S('dlg.deleteSeqMsg2'), function(){ send('deleteSequence', { id: s.activeSequence }); }); };
+var kfL = document.getElementById('tlKfAllL'); if(kfL) kfL.onclick = function(){ send('shiftAllKeyframes', { tick: -1 }); };
+var kfR = document.getElementById('tlKfAllR'); if(kfR) kfR.onclick = function(){ send('shiftAllKeyframes', { tick: 1 }); };
+var kfA = document.getElementById('tlKfAllApply'); if(kfA) kfA.onclick = function(){ var n = parseInt(document.getElementById('tlKfAllN').value) || 0; if(n) send('shiftAllKeyframes', { tick: n }); };
 document.getElementById('tlZoomIn').onclick = function(){ pxPerTickScale = zoomClamp(pxPerTickScale * 1.25); renderTimeline(window.bbsState); updateZoomLabel(); syncZoomSlider(); };
 document.getElementById('tlZoomOut').onclick = function(){ pxPerTickScale = zoomClamp(pxPerTickScale / 1.25); renderTimeline(window.bbsState); updateZoomLabel(); syncZoomSlider(); };
-document.getElementById('tlSnap').onclick = function(){ snapEnabled = !snapEnabled; this.classList.toggle('active', snapEnabled); };
+document.getElementById('tlSnap').onclick = function(){ snapEnabled = !snapEnabled; updateSnapUI(); };
 document.getElementById('tlSplit').onclick = function(){ send('clipOp', { op:'split' }); };
+
+/* ----- 工具栏「更多」下拉：低频/高危操作收纳，点开才够得着，防误触 ----- */
+(function(){
+  var more = document.getElementById('tlMore');
+  var btn = document.getElementById('tlMoreBtn');
+  var menu = document.getElementById('tlMoreMenu');
+  if(!more || !btn || !menu) return;
+  function closeMore(){ more.classList.remove('open'); }
+  btn.addEventListener('click', function(e){
+    if(e.stopPropagation) e.stopPropagation();
+    more.classList.toggle('open');
+  });
+  menu.addEventListener('click', function(e){
+    if(e.stopPropagation) e.stopPropagation();
+    /* 点输入框不关（还要敲数字），点任何按钮/项即收起 */
+    if(!(e.target && e.target.id === 'tlKfAllN')) closeMore();
+  });
+  document.addEventListener('click', closeMore);
+  document.addEventListener('keydown', function(e){ if(e.key === 'Escape') closeMore(); });
+})();
+
+/* ----- 吸附开关：图标（网格/网格+斜杠）+ 提示文案随状态切换 ----- */
+function updateSnapUI(){
+  var b = document.getElementById('tlSnap');
+  if(!b) return;
+  b.classList.toggle('active', snapEnabled);
+  var ico = document.getElementById('tlSnapIco');
+  if(ico) ico.setAttribute('src', snapEnabled ? 'svg/gip-snap.svg' : 'svg/gip-snap-off.svg');
+  b.title = S(snapEnabled ? 'tl.snapOn' : 'tl.snapOff');
+}
 
 /* ===== 主题（明/暗切换） ===== */
 function applyTheme(){
@@ -4420,18 +4469,43 @@ function applyTheme(){
   applyTheme();
 })();
 
-/* ===== 时间轴缩放滑块 ===== */
+/* ===== 时间轴缩放滑块（对数刻度） =====
+   线性滑块在 0.25×–8×（32 倍区间）里绝大部分行程耗在放大端，缩小端一碰就
+   过头；对数映射让「滑到中点 = 几何平均」，两端分辨率对称，全程手感均匀。
+   滑块值 0–1000 只是位置，真实倍率经 zoomScaleFromSlider 换算，上下限仍走
+   zoomMinFor()/ZOOM_MAX（素材变长时下限自动扩展，永远滑得到「能看全」）。 */
+var ZOOM_SLIDER_STEPS = 1000;
+function zoomSliderRange(){
+  var lo = zoomMinFor(window.bbsState);
+  var hi = ZOOM_MAX;
+  if(!isFinite(lo) || lo <= 0) lo = ZOOM_MIN_BASE;
+  if(hi <= lo) hi = lo * 2;   /* 退化保护：区间不能为零宽 */
+  return { lo: lo, hi: hi };
+}
+function zoomScaleFromSlider(v){
+  var r = zoomSliderRange();
+  var f = Math.max(0, Math.min(1, (parseFloat(v) || 0) / ZOOM_SLIDER_STEPS));
+  return r.lo * Math.pow(r.hi / r.lo, f);
+}
+function zoomSliderFromScale(scale){
+  var r = zoomSliderRange();
+  var s = Math.max(r.lo, Math.min(r.hi, scale));
+  var f = Math.log(s / r.lo) / Math.log(r.hi / r.lo);
+  return Math.round(Math.max(0, Math.min(1, f)) * ZOOM_SLIDER_STEPS);
+}
 function syncZoomSlider(){
   var z = document.getElementById('tlZoomSlider'); if(!z) return;
-  /* 素材变长 → 滑块下限自动扩展，保证永远滑得到「能看全」的位置 */
-  var lo = zoomMinFor(window.bbsState);
-  if(Math.abs((parseFloat(z.min) || 0) - lo) > 1e-6) z.min = lo;
-  if(Math.abs((parseFloat(z.max) || 0) - ZOOM_MAX) > 1e-6) z.max = ZOOM_MAX;
-  z.value = Math.max(lo, Math.min(ZOOM_MAX, pxPerTickScale));
+  var r = zoomSliderRange();
+  z.min = 0; z.max = ZOOM_SLIDER_STEPS;
+  z.value = zoomSliderFromScale(pxPerTickScale);
+  z.title = '缩放时间轴（' + Math.round(r.lo * 100) + '% – ' + Math.round(r.hi * 100) + '%，对数刻度；素材变长时下限自动扩展）';
 }
 (function(){
   var z = document.getElementById('tlZoomSlider');
-  if(z) z.addEventListener('input', function(){ pxPerTickScale = parseFloat(this.value) || 1; renderTimeline(window.bbsState); updateZoomLabel(); });
+  if(z) z.addEventListener('input', function(){
+    pxPerTickScale = zoomClamp(zoomScaleFromSlider(this.value));
+    renderTimeline(window.bbsState); updateZoomLabel(); syncZoomSlider();
+  });
 })();
 
 /* ===== 资源库搜索过滤 ===== */
@@ -4471,7 +4545,7 @@ function hideCtx(){ if(__ctx) __ctx.style.display = 'none'; }
         hideCtx();
         var a = it.getAttribute('data-a');
         if(a === 'marker'){ addMarker(); }
-        else if(a === 'snap'){ snapEnabled = !snapEnabled; var sn = document.getElementById('tlSnap'); if(sn) sn.classList.toggle('active', snapEnabled); }
+        else if(a === 'snap'){ snapEnabled = !snapEnabled; updateSnapUI(); }
         else if(a === 'fit'){ zoomToFit(); }
         else if(a === 'delClip'){ if(selectedClips && selectedClips.size > 0){ send('deleteClips', { ids: Array.from(selectedClips) }); selectedClips.clear(); if(window.renderInspector) renderInspector(); } }
       };
@@ -4545,7 +4619,7 @@ function renderMarkers(s){
     (function(m){
       var mk = document.createElement('div');
       mk.className = 'tl-marker';
-      mk.style.left = (120 + m.tick * px) + 'px';
+      mk.style.left = tickToPx(m.tick, px) + 'px';
       mk.title = '标记 @' + m.tick + '（右键删除）';
       mk.onclick = function(e){ e.stopPropagation(); send('setCursor', { tick: m.tick }); };
       mk.oncontextmenu = function(e){ e.preventDefault(); e.stopPropagation(); removeMarker(m.tick); };
@@ -4643,7 +4717,7 @@ var BBS_COMMANDS = [
   { label:'放大时间轴', ico:'🔍', kw:'zoom in 放大', sub:'=', run:function(){ pxPerTickScale=zoomClamp(pxPerTickScale*1.25); renderTimeline(window.bbsState); updateZoomLabel(); } },
   { label:'缩小时间轴', ico:'🔍', kw:'zoom out 缩小', sub:'-', run:function(){ pxPerTickScale=zoomClamp(pxPerTickScale/1.25); renderTimeline(window.bbsState); updateZoomLabel(); } },
   { label:'适应窗口（按内容铺满）', ico:'⊡', kw:'fit 适应 铺满 素材太长', run:function(){ zoomToFit(); } },
-  { label:'切换吸附', ico:'🧲', kw:'snap 吸附', sub:'S', run:function(){ snapEnabled=!snapEnabled; var sn=document.getElementById('tlSnap'); if(sn) sn.classList.toggle('active',snapEnabled); } },
+  { label:'切换吸附', ico:'🧲', kw:'snap 吸附', sub:'S', run:function(){ snapEnabled=!snapEnabled; updateSnapUI(); } },
   { label:'工作区：动画', ico:'🎞', kw:'workspace animation 动画', run:function(){ applyWorkspace('animation'); } },
   { label:'工作区：剪辑', ico:'✂', kw:'workspace editing 剪辑', run:function(){ applyWorkspace('editing'); } },
   { label:'工作区：预览', ico:'🖥', kw:'workspace preview 预览', run:function(){ applyWorkspace('preview'); } },
@@ -4722,12 +4796,12 @@ document.getElementById('tlZoomFit').onclick = function(){ zoomToFit(); };
     if(Math.abs(next - pxPerTickScale) < 0.0001) return;
     var rect = tracks.getBoundingClientRect();
     var viewX = e.clientX - rect.left;
-    var tickAt = Math.max(0, (viewX + tracks.scrollLeft - 120) / clipPxPerTick());
+    var tickAt = Math.max(0, (viewX + tracks.scrollLeft - TL_HEAD_W) / clipPxPerTick());
     pxPerTickScale = next;
     renderTimeline(window.bbsState);
     if(typeof updateZoomLabel === 'function') updateZoomLabel();
     if(typeof syncZoomSlider === 'function') syncZoomSlider();
-    tracks.scrollLeft = Math.max(0, 120 + tickAt * clipPxPerTick() - viewX);
+    tracks.scrollLeft = Math.max(0, TL_HEAD_W + tickAt * clipPxPerTick() - viewX);
     syncScroll();
   }, {passive:false});
 })();
@@ -5007,7 +5081,7 @@ function clipDragMove(e){
       if(sle !== le){ c.tick = sle; snappedAt = sle; }
     }
   }
-  if(snapLine){ if(snappedAt >= 0){ snapLine.style.left = (120 + snappedAt * px) + 'px'; snapLine.style.display = 'block'; } else { snapLine.style.display = 'none'; } }
+  if(snapLine){ if(snappedAt >= 0){ snapLine.style.left = tickToPx(snappedAt, px) + 'px'; snapLine.style.display = 'block'; } else { snapLine.style.display = 'none'; } }
   /* 夹到邻居之间 + 最小时长；夹不下（会重叠）就整段回退 */
   var sibs = clipSiblings(c.id, clipDrag.rowKind, clipDrag.rowId);
   clipClampToNeighbours(c, sibs, clipDrag.mode);
@@ -5017,14 +5091,14 @@ function clipDragMove(e){
     if(!clipDrag.blocked && typeof toast === 'function'){ clipDrag.blocked = true; toast('放不下：会和相邻剪辑重叠', true); }
   }
   var b = clipDrag.blk;
-  b.style.left = (120 + c.tick * px) + 'px';
+  b.style.left = tickToPx(c.tick, px) + 'px';
   b.style.width = Math.max(20, c.duration * px) + 'px';
   /* 组员：统一 dt 平移（主块被 clamp 回退也不连坐，保持拖动跟手） */
   if(clipDrag.group && clipDrag.mode === 'move'){
     clipDrag.group.forEach(function(g){
       if(g.cl === c) return;
       g.cl.tick = Math.max(0, g.origTick + dt);
-      g.blk.style.left = (120 + g.cl.tick * px) + 'px';
+      g.blk.style.left = tickToPx(g.cl.tick, px) + 'px';
     });
   }
   /* B2: a moving clip shows the same lane preview the asset box shows, so the
@@ -5088,7 +5162,7 @@ function leashDragMove(e){
   s = Math.max(0, s); en = Math.max(0, en);
   leashDrag.curStart = s; leashDrag.curEnd = en;
   leashDrag.blk._ls = s; leashDrag.blk._le = en;
-  leashDrag.blk.style.left = (120 + s * px) + 'px';
+  leashDrag.blk.style.left = tickToPx(s, px) + 'px';
   leashDrag.blk.style.width = Math.max(20, (en - s) * px) + 'px';
 }
 function leashDragUp(){
@@ -5123,7 +5197,7 @@ function renderLeashClips(s){
     var blk = document.createElement('div');
     blk.className = 'clip-block leash-clip';
     blk._ls = s0; blk._le = e0;
-    blk.style.left = (120 + s0 * px) + 'px';
+    blk.style.left = tickToPx(s0, px) + 'px';
     blk.style.width = Math.max(20, (e0 - s0) * px) + 'px';
     blk.textContent = '🔗';
     blk.title = '拴绳片段';
@@ -5170,7 +5244,7 @@ function updateDropHighlight(e){
 }
 
 /* 时间轴：鼠标点击/拖拽定位播放头（CEF 下不用原生 DnD） */
-function tlSeek(e){ var s=window.bbsState||{}; var dur=s.duration||0; var w=tracks.clientWidth; var px=pxPerTickOf(dur,w); var x=e.clientX-tracks.getBoundingClientRect().left; var tick=Math.max(0,Math.round((x-120)/px)); send('setCursor',{tick:tick}); }
+function tlSeek(e){ var s=window.bbsState||{}; var dur=s.duration||0; var w=tracks.clientWidth; var px=pxPerTickOf(dur,w); var x=e.clientX-tracks.getBoundingClientRect().left; var tick=Math.max(0,Math.round(pxToTick(x, px))); send('setCursor',{tick:tick}); }
 var tlSeeking=false;
 ruler.addEventListener('mousedown', function(e){ tlSeeking=true; tlSeek(e); e.preventDefault(); });
 tracks.addEventListener('mousedown', function(e){
@@ -5266,7 +5340,7 @@ function withinRect(el,x,y){ if(!el) return false; var r=el.getBoundingClientRec
 function moveGhost(e){ if(customDrag&&customDrag.ghost){ customDrag.ghost.style.left=(e.clientX+10)+'px'; customDrag.ghost.style.top=(e.clientY+10)+'px'; if(Math.abs(e.clientX-customDrag.sx)+Math.abs(e.clientY-customDrag.sy)>4) customDrag.moved=true; } var vp=document.getElementById('mainViewport'); if(vp) vp.classList.toggle('drag-over', withinRect(vp,e.clientX,e.clientY)); updateDropHighlight(e); }
 function startCustomDrag(e,type,id){ if(e.button!==0) return; customDrag={type:type,id:id,sx:e.clientX,sy:e.clientY,moved:false}; var g=document.createElement('div'); g.textContent=type+' #'+id; g.style.cssText='position:fixed;pointer-events:none;z-index:99999;background:#2367ac;color:#fff;padding:4px 8px;border-radius:3px;font-size:12px;'; document.body.appendChild(g); customDrag.ghost=g; moveGhost(e); e.preventDefault(); }
 document.addEventListener('mousemove', function(e){ if(customDrag){ moveGhost(e); } });
-document.addEventListener('mouseup', function(e){ if(!customDrag) return; var type=customDrag.type, id=customDrag.id, moved=customDrag.moved; if(customDrag.ghost) customDrag.ghost.remove(); var vp=document.getElementById('mainViewport'); if(vp) vp.classList.remove('drag-over'); customDrag=null; clearDropHighlights(); hideTrackPreview(); if(!moved) return; /* 纯点击：交给素材项自身 onclick，避免误报 */ var s=window.bbsState||{}; var tr=document.getElementById('tracks'); if(withinRect(vp,e.clientX,e.clientY)){ if(type==='group'){ toast(S('toast.dragGroupToAction'), true); } else { if(type==='character'){ selectedChar=replayIndexById(id); } send('addToCurrent',{type:type,id:id}); toast(S('toast.addedScene')+type+' #'+id); } } else if(withinRect(tr,e.clientX,e.clientY)){ var tgt=resolveTargetTrack(e.clientY); var dur=s.duration||0, w=tr.clientWidth, px=pxPerTickOf(dur,w); var x=e.clientX-tr.getBoundingClientRect().left; var tick=Math.max(0,Math.round((x-120)/px)); if(!isFinite(tick)) tick=0; var tgtId=(tgt?tgt.replayId:''); if(type==='audio'){ toast(S('toast.audioNotYet'), true); } else if(type==='camera'){ if(!tgt||tgt.kind!=='camera'){ toast(S('toast.cameraToCameraTrack'), true); } else { send('dropCamera',{id:id,tick:tick}); toast(S('toast.cameraTimeline')+id+' @ tick '+tick); } } else if(type==='group'){ if(!tgt||tgt.kind!=='replay'){ toast(S('toast.dropGroupToAction'), true); } else { send('addActionGroup',{id:id, replayId:tgtId, tick:tick}); toast(S('toast.groupTimeline')+id); } } else if(type==='character'||type==='entity'||type==='particle'||type==='item'){ /* 必剪手感：拖到两个图层之间 → 在那个间隙新建/插入轨（落点由 resolveDropBefore 决定） */ var before = resolveDropBefore(e.clientY); var placed=(s.tracks||[]).some(function(t){ return t.kind==='replay' && t.id===id; }); if(placed){ send('dropActor',{replayId:id, targetReplayId:before}); } else { send('placeActor',{replayId:id, targetReplayId:before}); } toast(S('toast.placeReorder')+type+' #'+id); } else if(type==='actordef'){ send('useActorDef', { id: id }); } else if(type==='itemdef'){ send('useItemDef', { id: id }); } else if(type==='replay'){ if(!tgt||tgt.kind!=='replay'){ toast(S('toast.trackToCharTrack'), true); } else { send('reorderTrack', { replayId:id, targetReplayId:tgtId }); toast(S('toast.reorderTrack')+type+' #'+id); } } else { toast(S('toast.invalidDragType'), true); } } else { toast(S('toast.invalidPosition'), true); } });
+document.addEventListener('mouseup', function(e){ if(!customDrag) return; var type=customDrag.type, id=customDrag.id, moved=customDrag.moved; if(customDrag.ghost) customDrag.ghost.remove(); var vp=document.getElementById('mainViewport'); if(vp) vp.classList.remove('drag-over'); customDrag=null; clearDropHighlights(); hideTrackPreview(); if(!moved) return; /* 纯点击：交给素材项自身 onclick，避免误报 */ var s=window.bbsState||{}; var tr=document.getElementById('tracks'); if(withinRect(vp,e.clientX,e.clientY)){ if(type==='group'){ toast(S('toast.dragGroupToAction'), true); } else { if(type==='character'){ selectedChar=replayIndexById(id); } send('addToCurrent',{type:type,id:id}); toast(S('toast.addedScene')+type+' #'+id); } } else if(withinRect(tr,e.clientX,e.clientY)){ var tgt=resolveTargetTrack(e.clientY); var dur=s.duration||0, w=tr.clientWidth, px=pxPerTickOf(dur,w); var x=e.clientX-tr.getBoundingClientRect().left; var tick=Math.max(0,Math.round(pxToTick(x, px))); if(!isFinite(tick)) tick=0; var tgtId=(tgt?tgt.replayId:''); if(type==='audio'){ toast(S('toast.audioNotYet'), true); } else if(type==='camera'){ if(!tgt||tgt.kind!=='camera'){ toast(S('toast.cameraToCameraTrack'), true); } else { send('dropCamera',{id:id,tick:tick}); toast(S('toast.cameraTimeline')+id+' @ tick '+tick); } } else if(type==='group'){ if(!tgt||tgt.kind!=='replay'){ toast(S('toast.dropGroupToAction'), true); } else { send('addActionGroup',{id:id, replayId:tgtId, tick:tick}); toast(S('toast.groupTimeline')+id); } } else if(type==='character'||type==='entity'||type==='particle'||type==='item'){ /* 必剪手感：拖到两个图层之间 → 在那个间隙新建/插入轨（落点由 resolveDropBefore 决定） */ var before = resolveDropBefore(e.clientY); var placed=(s.tracks||[]).some(function(t){ return t.kind==='replay' && t.id===id; }); if(placed){ send('dropActor',{replayId:id, targetReplayId:before}); } else { send('placeActor',{replayId:id, targetReplayId:before}); } toast(S('toast.placeReorder')+type+' #'+id); } else if(type==='actordef'){ send('useActorDef', { id: id }); } else if(type==='itemdef'){ send('useItemDef', { id: id }); } else if(type==='replay'){ if(!tgt||tgt.kind!=='replay'){ toast(S('toast.trackToCharTrack'), true); } else { send('reorderTrack', { replayId:id, targetReplayId:tgtId }); toast(S('toast.reorderTrack')+type+' #'+id); } } else { toast(S('toast.invalidDragType'), true); } } else { toast(S('toast.invalidPosition'), true); } });
 
 /* 空格键播放/暂停 */
 document.addEventListener('keydown', function(e){
@@ -5311,7 +5385,7 @@ document.addEventListener('keydown', function(e){
     return;
   }
   if(e.key === 'S' && e.shiftKey){ e.preventDefault(); send('clipOp', { op:'split' }); return; }   /* 在播放头拆分（成熟剪辑通用） */
-  if(e.key === 's' || e.key === 'S'){ e.preventDefault(); snapEnabled = !snapEnabled; var sn = document.getElementById('tlSnap'); if(sn) sn.classList.toggle('active', snapEnabled); return; }
+  if(e.key === 's' || e.key === 'S'){ e.preventDefault(); snapEnabled = !snapEnabled; updateSnapUI(); return; }
   /* t：切换工具栏模式（仅悬浮工具栏 / 中央透明露游玩世界） */
   if(e.key === 't' || e.key === 'T'){ e.preventDefault(); if(window.bbsSetToolbarMode) window.bbsSetToolbarMode(!window.__toolbarMode); return; }
   if(e.key === '?'){ e.preventDefault(); openCmdPalette(); return; }
