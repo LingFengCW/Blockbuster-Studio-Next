@@ -96,6 +96,20 @@ In case of dispute, the result produced by the original author’s reference cou
 Distributors are not required to bundle the calculator program inside every binary artifact;
 the source code of the calculator logic must be available upon reasonable request for dispute resolution.
 
+6. Patent Grant and Defensive Termination
+
+6.1 Patent Grant. Each contributor who submits any contribution to the Software hereby
+grants to every recipient of the Software a perpetual, worldwide, royalty-free, non-exclusive,
+irrevocable (except as stated in Section 6.2) patent license to make, have made, use, offer
+to sell, sell, import, and otherwise transfer the Software. This license covers only those
+patent claims that are necessarily infringed by the contributor's contribution alone, or by
+the combination of the contributor's contribution with the Software to which it was submitted.
+
+6.2 Defensive Termination. If any licensee of the Software institutes patent litigation against
+any person or entity alleging that the Software, or any contribution incorporated within the
+Software, constitutes direct or contributory patent infringement, then all patent licenses
+granted to that licensee under Section 6.1 shall terminate as of the date such litigation is filed.
+
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
