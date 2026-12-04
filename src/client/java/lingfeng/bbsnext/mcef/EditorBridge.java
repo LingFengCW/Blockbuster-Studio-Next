@@ -9,6 +9,7 @@ import lingfeng.bbsnext.film.Films;
 import lingfeng.bbsnext.film.CameraGroup;
 import lingfeng.bbsnext.film.CameraGroups;
 import lingfeng.bbsnext.film.replays.Replay;
+import lingfeng.bbsnext.film.replays.ReplayKeyframes;
 import lingfeng.bbsnext.projects.Backpack;
 import lingfeng.bbsnext.projects.BackpackService;
 import lingfeng.bbsnext.projects.BBSProject;
@@ -53,6 +54,7 @@ import lingfeng.bbsnext.actors.ActorDefinition;
 import lingfeng.bbsnext.actors.ActorLibrary;
 import lingfeng.bbsnext.actors.ItemDefinition;
 import lingfeng.bbsnext.actors.ItemLibrary;
+import lingfeng.bbsnext.actors.ModuleRegistry;
 import lingfeng.bbsnext.cubic.model.extract.ItemImporter;
 import lingfeng.bbsnext.update.LiveUi;
 import lingfeng.bbsnext.BBSSettings;
@@ -80,6 +82,8 @@ import lingfeng.bbsnext.camera.controller.OrbitCameraController;
 import lingfeng.bbsnext.utils.MathUtils;
 import lingfeng.bbsnext.actions.types.ActionClip;
 import lingfeng.bbsnext.actions.types.LocomotionActionClip;
+import lingfeng.bbsnext.actions.types.PathActionClip;
+import lingfeng.bbsnext.actions.types.RecordedPathActionClip;
 import lingfeng.bbsnext.actions.types.ScriptActionClip;
 import lingfeng.bbsnext.actions.types.blocks.BlockActionClip;
 import lingfeng.bbsnext.actions.types.blocks.BreakBlockActionClip;
@@ -857,10 +861,25 @@ public class EditorBridge implements IHtmlBridge
             actor.addProperty("name", def.name);
             actor.addProperty("kind", def.kind);
             actor.addProperty("model", def.model);
+            actor.addProperty("author", def.author == null ? "" : def.author);
+            actor.addProperty("appearanceType", def.appearanceType == null ? ActorDefinition.APPEARANCE_TEXTURED : def.appearanceType);
             actorDefs.add(actor);
         }
 
         root.add("actorDefs", actorDefs);
+
+        /* 角色清单：动作适配声明（bindSpec）编辑时挑选目标用。放进根状态，
+         * 这样即使动作编辑器没打开（从素材箱右键编辑动作信息）也能拿到。 */
+        JsonArray actorOpts = new JsonArray();
+        for (ActorDefinition ad : ActorLibrary.getAll())
+        {
+            JsonObject ao = new JsonObject();
+            ao.addProperty("id", ad.id);
+            ao.addProperty("name", ad.name);
+            ao.addProperty("kind", ad.kind);
+            actorOpts.add(ao);
+        }
+        root.add("actorOptions", actorOpts);
 
         JsonArray itemDefs = new JsonArray();
 
@@ -921,6 +940,10 @@ public class EditorBridge implements IHtmlBridge
                     JsonObject r = new JsonObject();
                     r.addProperty("type", ref.type);
                     r.addProperty("id", ref.id);
+                    /* in/out 落盘时有（SequenceManager），但投影给页面时曾被丢弃，
+                     * 页面无法按序列片段的起止帧显示。补齐使状态成为落盘格式的严格投影。 */
+                    r.addProperty("in", ref.in);
+                    r.addProperty("out", ref.out);
                     refs.add(r);
                 }
 
@@ -1077,6 +1100,33 @@ public class EditorBridge implements IHtmlBridge
         }
         root.add("actionAssets", actionAssets);
 
+        /* 音频素材：assets/audio 下的 .ogg/.wav。AudioReader 只认这两种，别列 .mp3 骗人。 */
+        JsonArray audioAssets = new JsonArray();
+        java.io.File audioDir = lingfeng.bbsnext.BBSMod.getAudioFolder();
+
+        if (audioDir.isDirectory())
+        {
+            java.io.File[] afs = audioDir.listFiles((d, n) ->
+            {
+                String l = n.toLowerCase();
+                return l.endsWith(".ogg") || l.endsWith(".wav");
+            });
+
+            if (afs != null)
+            {
+                java.util.Arrays.sort(afs, (a, b) -> a.getName().compareToIgnoreCase(b.getName()));
+                for (java.io.File f : afs)
+                {
+                    String base = f.getName().substring(0, f.getName().lastIndexOf('.'));
+                    JsonObject a = new JsonObject();
+                    a.addProperty("file", base);
+                    a.addProperty("name", base);
+                    audioAssets.add(a);
+                }
+            }
+        }
+        root.add("audioAssets", audioAssets);
+
         root.addProperty("activeSequence", activeSequenceId == null ? "" : activeSequenceId);
 
         /* Timeline clips: active sequence's resolved refs, or the camera timeline. */
@@ -1107,6 +1157,29 @@ public class EditorBridge implements IHtmlBridge
         }
 
         root.add("clips", clipArr);
+
+        /* 音频轨片段：AudioClip 挂在 film.camera 里，但页面单独渲染成一行。
+           与 clips 同源，不另建存储域，避免双写漂移。 */
+        JsonArray audioClips = new JsonArray();
+
+        if (film != null && (activeSequenceId == null || activeSequenceId.isEmpty()))
+        {
+            for (lingfeng.bbsnext.utils.clips.Clip clip : film.camera.get())
+            {
+                if (!(clip instanceof lingfeng.bbsnext.camera.clips.misc.AudioClip)) continue;
+                lingfeng.bbsnext.camera.clips.misc.AudioClip a =
+                    (lingfeng.bbsnext.camera.clips.misc.AudioClip) clip;
+                JsonObject o = new JsonObject();
+                o.addProperty("id", a.id.get());
+                o.addProperty("tick", a.tick.get());
+                o.addProperty("duration", a.duration.get());
+                o.addProperty("enabled", a.enabled.get());
+                o.addProperty("title", a.title.get());
+                o.addProperty("file", a.audio.get() == null ? "" : a.audio.get().path.replaceFirst("^audio/", ""));
+                audioClips.add(o);
+            }
+        }
+        root.add("audioClips", audioClips);
 
         /* Multi-track timeline: one row per track (camera track + one action
          * track per replay). Only built in camera mode (no active sequence);
@@ -1379,6 +1452,13 @@ public class EditorBridge implements IHtmlBridge
         if (actionEditor != null)
         {
             root.add("actionEditor", actionEditor);
+
+            /* 素材箱读根 s.actionGroups（renderAssets），动作编辑器读 s.actionEditor.actionGroups。
+             * 之前根里没有 → "通用动作"分组永远空。复用同一份数组，不重复构造。 */
+            if (actionEditor.has("actionGroups"))
+            {
+                root.add("actionGroups", actionEditor.get("actionGroups").deepCopy());
+            }
         }
 
         /* 子时间轴数据切片：所有角色的双精度通道关键帧 + 材质/药水块（紧凑），
@@ -1387,6 +1467,12 @@ public class EditorBridge implements IHtmlBridge
 
         /* 插件注册的自定义子时间轴泳道（全局，随状态节拍推送）。 */
         root.add("subLanes", lingfeng.bbsnext.plugins.PluginRegistry.subLanesJson());
+
+        /* 特效预设清单：bbs_editor/fx/*.frag，供特效工作区列出/切换。 */
+        root.add("fxList", BuiltinFxLoader.listJson());
+
+        /* 动作库卡片清单：后端单一事实源，前端不再硬编码预设索引顺序。 */
+        root.add("actionPresets", actionPresetsJson());
 
         /* 社区商店地址（config/bbs-n/store.json 的 url 字段），页面据此拉清单，不再硬编码。 */
         root.addProperty("storeUrl", storeBaseUrl());
@@ -1911,9 +1997,13 @@ public class EditorBridge implements IHtmlBridge
                 previewTogglePlay(panel);
                 break;
             case "setCursor":
-                panel.setCursor(req.has("tick") ? req.get("tick").getAsInt() : panel.getCursor());
+            {
+                int c = req.has("tick") ? req.get("tick").getAsInt() : panel.getCursor();
+                panel.setCursor(c);
                 pushWebglTransforms(panel);
+                Minecraft.getInstance().execute(() -> audioPreview(panel, c, previewPlaying));
                 break;
+            }
             case "setActorPos":
                 /* 预览区鼠标直接拖拽角色：把世界坐标(方块单位)+朝向(度)写回关键帧。
                  * 由 HTML gizmo 调用，ri=角色索引，x/y/z 为方块世界坐标，yaw/pitch 为度，
@@ -1960,8 +2050,27 @@ public class EditorBridge implements IHtmlBridge
                 break;
             case "createActorDef":
                 createActorDef(req.has("name") ? req.get("name").getAsString() : "",
-                    req.has("model") ? req.get("model").getAsString() : "");
+                    req.has("model") ? req.get("model").getAsString() : "",
+                    req.has("author") ? req.get("author").getAsString() : "",
+                    req.has("appearanceType") ? req.get("appearanceType").getAsString() : "");
                 break;
+            case "setActorDefMeta":
+                setActorDefMeta(panel, req);
+                break;
+            case "renameActorDef":
+            {
+                String id = req.has("id") ? req.get("id").getAsString() : "";
+                String name = req.has("name") ? req.get("name").getAsString() : "";
+                ActorDefinition rd = id.isEmpty() ? null : ActorLibrary.find(id);
+                if (rd != null && !name.trim().isEmpty())
+                {
+                    rd.name = name.trim();
+                    ActorLibrary.save(rd);
+                    ActorLibrary.reload();
+                    refreshHtml();
+                }
+                break;
+            }
             case "useItemDef":
                 useItemDef(bridge, panel, req.has("id") ? req.get("id").getAsString() : "");
                 break;
@@ -2227,11 +2336,25 @@ public class EditorBridge implements IHtmlBridge
             case "setActionGroupMeta":
                 setActionGroupMeta(panel, req);
                 break;
+            /* 动作组状态机：态内条件/钩子/变量/转换 + 单帧求值（任务书批次二 §5）。 */
+            case "agSetTransition":
+            case "agSetCondition":
+            case "agSetVar":
+            case "agEvaluate":
+            {
+                JsonObject res = agAction(panel, action, req);
+                if (req.has("__id")) res.addProperty("__id", req.get("__id").getAsString());
+                MCEFUI.injectScript("window.__bbsAgResult && window.__bbsAgResult(" + res + ");");
+                break;
+            }
             case "setLanguage":
                 setLanguage(panel, req);
                 break;
             case "aeCreateAction":
                 aeCreateAction(panel, req.has("preset") ? req.get("preset").getAsInt() : -1);
+                break;
+            case "actionQuickAdd":
+                actionQuickAdd(panel, req.has("preset") ? req.get("preset").getAsInt() : -1);
                 break;
             case "aeDeleteAction":
                 aeDeleteAction(panel, req.has("ai") ? req.get("ai").getAsInt() : -1);
@@ -2380,6 +2503,50 @@ public class EditorBridge implements IHtmlBridge
             case "aeSetFrequency":
                 aeSetActionField(panel, req, c -> c.frequency.set(req.get("value").getAsInt()));
                 break;
+            case "aeSetLoopCount":
+                aeSetActionField(panel, req, c -> c.loopCount.set(req.get("value").getAsInt()));
+                break;
+            case "aeSetEase":
+                aeSetActionField(panel, req, c -> c.ease.set(req.get("value").getAsString()));
+                break;
+            case "aeSetEaseScript":
+                aeSetActionField(panel, req, c -> c.easeScript.set(req.get("value").getAsString()));
+                break;
+            case "aeSetBindMode":
+                aeSetActionField(panel, req, c -> c.bindMode.set(req.get("value").getAsString()));
+                break;
+            case "aeSetBindTarget":
+                aeSetActionField(panel, req, c -> c.bindTarget.set(req.get("value").getAsString()));
+                break;
+            case "aeSetTransitionScript":
+                aeSetActionField(panel, req, c ->
+                {
+                    if (c instanceof lingfeng.bbsnext.film.replays.ActionGroup grp)
+                        grp.transitionScript.set(req.get("value").getAsString());
+                });
+                break;
+            case "aeSetPathField":
+                aeSetActionField(panel, req, c ->
+                {
+                    if (c instanceof PathActionClip path && req.has("field") && req.has("value"))
+                        path.setField(req.get("field").getAsString(), req.get("value"));
+                });
+                break;
+            case "aeRecordToPath":
+                aeRecordToPath(panel, req.has("ai") ? req.get("ai").getAsInt() : -1);
+                break;
+            case "aeSetBindOffset":
+            {
+                String axis = req.has("axis") ? req.get("axis").getAsString() : "x";
+                float v = (float) req.get("value").getAsDouble();
+                aeSetActionField(panel, req, c ->
+                {
+                    if ("x".equals(axis)) c.bindOffsetX.set(v);
+                    else if ("y".equals(axis)) c.bindOffsetY.set(v);
+                    else c.bindOffsetZ.set(v);
+                });
+                break;
+            }
             case "aeSetTick":
                 aeSetActionField(panel, req, c -> c.tick.set(req.get("value").getAsInt()));
                 break;
@@ -2511,6 +2678,20 @@ public class EditorBridge implements IHtmlBridge
                     req.has("replayId") ? req.get("replayId").getAsString() : "",
                     req.has("flag") ? req.get("flag").getAsString() : "",
                     req.has("value") ? req.get("value").getAsBoolean() : false);
+                break;
+            case "dropActor":
+            case "placeActor":
+                {
+                    String dropId = req.has("replayId") ? req.get("replayId").getAsString() : "";
+                    String dropBefore = req.has("targetReplayId") ? req.get("targetReplayId").getAsString() : "";
+                    if (!dropId.isEmpty()) {
+                        if ("dropActor".equals(action)) {
+                            dropActor(panel, dropId, dropBefore);
+                        } else {
+                            placeActor(panel, dropId, dropBefore);
+                        }
+                    }
+                }
                 break;
             case "unplaceActor":
                 unplaceActor(panel, req.has("replayId") ? req.get("replayId").getAsString() : "");
@@ -2863,6 +3044,76 @@ public class EditorBridge implements IHtmlBridge
                 /* 泠沨定稿：主预览 = 本地无世界 PiP 渲染，选中序列**不再进世界**。 */
                 break;
             }
+            case "quickKitList":
+            case "quickKitRead":
+            case "quickKitSave":
+            case "quickKitDelete":
+            case "quickKitCapture":
+            case "quickKitApply":
+            case "quickKitKeys":
+            {
+                JsonObject res = quickKitAction(panel, bridge, action, req);
+                if (req.has("__id")) res.addProperty("__id", req.get("__id").getAsString());
+                MCEFUI.injectScript("window.__bbsQuickResult && window.__bbsQuickResult(" + res + ");");
+                break;
+            }
+            /* 模块工作台：模块自描述参数的编辑、挂载、卸载。参数声明写进 .bsm，
+             * reload 时自动注册到检视面板，玩家用鼠标调整后写回 config.module.<id>.<key>。 */
+            /* 录制转动作：把选中角色已录进 ReplayKeyframes 的世界行走轨迹打包成动作片段。 */
+            case "recordToAction":
+            {
+                JsonObject res = recordToAction(panel,
+                    req.has("ri") ? req.get("ri").getAsInt() : -1,
+                    req.has("tick") ? req.get("tick").getAsInt() : 0);
+                MCEFUI.injectScript("if(window.__bbsRecordResult) window.__bbsRecordResult(" + res + ");");
+                break;
+            }
+            case "moduleList":
+            case "moduleRead":
+            case "moduleSave":
+            case "moduleDelete":
+            case "moduleAttach":
+            case "moduleDetach":
+            {
+                JsonObject res = moduleAction(panel, action, req);
+                if (req.has("__id")) res.addProperty("__id", req.get("__id").getAsString());
+                MCEFUI.injectScript("window.__bbsModuleResult && window.__bbsModuleResult(" + res + ");");
+                break;
+            }
+            /* 编辑器内建模工作台：自定义模型的读写、父对象/3D 蒙版编译、套用到角色。 */
+            case "studioList":
+            case "studioRead":
+            case "studioSave":
+            case "studioDelete":
+            case "studioApply":
+            case "studioReload":
+            {
+                JsonObject res;
+                String studioId = req.has("id") ? req.get("id").getAsString() : "";
+                if ("studioList".equals(action)) {
+                    res = ModelStudio.list();
+                } else if ("studioRead".equals(action)) {
+                    res = ModelStudio.read(studioId);
+                } else if ("studioDelete".equals(action)) {
+                    res = ModelStudio.remove(studioId);
+                } else if ("studioSave".equals(action)) {
+                    res = ModelStudio.save(studioId, req.getAsJsonObject("model"));
+                } else if ("studioApply".equals(action)) {
+                    res = studioApply(panel, studioId,
+                        req.has("ri") ? req.get("ri").getAsInt() : -1);
+                } else {
+                    res = resultOf(true, "已重载模型");
+                }
+                if (res == null) res = resultOf(false, "建模操作失败");
+                if (req.has("__id")) res.addProperty("__id", req.get("__id").getAsString());
+                if (res.has("ok") && res.get("ok").getAsBoolean()
+                    && ("studioSave".equals(action) || "studioDelete".equals(action) || "studioReload".equals(action))) {
+                    BBSModClient.getModels().reload();
+                    pushWebglModels(panel);
+                }
+                MCEFUI.injectScript("window.__bbsStudioResult && window.__bbsStudioResult(" + res + ");");
+                break;
+            }
             case "addToCurrent":
                 /* Click an asset -> it auto-enters the active (or first)
                  * sequence. Characters map to the native "mcpr" ref type. */
@@ -2884,6 +3135,300 @@ public class EditorBridge implements IHtmlBridge
             case "dismissUpdate":
                 UpdateChecker.dismiss();
                 break;
+            /* 页面诊断上报：此前没有对应 case，全部落进 default 返回 unknown action，
+               导致"点了没反应"和 JS 顶层异常在 Java 日志里完全看不见。 */
+            case "__jsError":
+                BBSMod.LOGGER.error("[BBS:JS] {} ({}:{})",
+                    req.has("msg") ? req.get("msg").getAsString() : "",
+                    req.has("file") ? req.get("file").getAsString() : "",
+                    req.has("line") ? req.get("line").getAsInt() : 0);
+                break;
+            case "__click":
+                BBSMod.LOGGER.info("[BBS:CLICK] {} {}",
+                    req.has("tag") ? req.get("tag").getAsString() : "",
+                    req.has("sel") ? req.get("sel").getAsString() : "");
+                break;
+            case "__tour":
+                BBSMod.LOGGER.info("[BBS:TOUR] {} idx={}",
+                    req.has("phase") ? req.get("phase").getAsString() : "",
+                    req.has("idx") ? req.get("idx").getAsInt() : -1);
+                break;
+            case "bbsFxList":
+            case "bbsFxSelect":
+            case "bbsFxRead":
+            case "bbsFxSave":
+            case "bbsFxDelete":
+            {
+                String op = action.substring(6);
+                JsonObject res = BuiltinFxLoader.action(op, req);
+
+                if (req.has("__id")) res.addProperty("__id", req.get("__id").getAsString());
+                MCEFUI.injectScript("window.__bbsFxResult && window.__bbsFxResult(" + res + ");");
+                break;
+            }
+            case "storeImport":
+            {
+                /* 社区下载闭环：字节由页面 base64 传回，按后缀落进对应资源库并 reload。 */
+                JsonObject res = importStoreAsset(req);
+                MCEFUI.injectScript("window.__bbsStoreImportResult && window.__bbsStoreImportResult(" + res + ");");
+                break;
+            }
+            case "workPackageExport":
+            {
+                try
+                {
+                    java.io.File dir = new java.io.File(Minecraft.getInstance().gameDirectory, "bbs_editor/packages");
+                    dir.mkdirs();
+                    String name = req.has("name") ? req.get("name").getAsString() : "bbs_package";
+                    name = name.replaceAll("[^A-Za-z0-9_\\-]", "_");
+                    name = name + "_" + java.time.LocalDateTime.now().format(
+                        java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+
+                    lingfeng.bbsnext.distribution.WorkPackage.Spec spec =
+                        new lingfeng.bbsnext.distribution.WorkPackage.Spec();
+                    spec.name(name).author(req.has("author") ? req.get("author").getAsString() : "")
+                        .modVersion("bbs-next");
+
+                    for (lingfeng.bbsnext.actors.ActorDefinition def : lingfeng.bbsnext.actors.ActorLibrary.getAll())
+                    {
+                        spec.actor(def);
+                    }
+                    for (lingfeng.bbsnext.actors.ItemDefinition def : lingfeng.bbsnext.actors.ItemLibrary.getAll())
+                    {
+                        spec.item(def);
+                    }
+                    for (lingfeng.bbsnext.actions.types.ActionClip clip :
+                        lingfeng.bbsnext.film.replays.ActionGroupLibrary.get().getClips(lingfeng.bbsnext.actions.types.ActionClip.class))
+                    {
+                        spec.action(clip);
+                    }
+                    collectWorkAssets(lingfeng.bbsnext.BBSMod.getAssetsFolder(), "", spec);
+
+                    lingfeng.bbsnext.projects.BBSProject project = lingfeng.bbsnext.projects.ProjectManager.get() == null
+                        ? null : lingfeng.bbsnext.projects.ProjectManager.get().getCurrent();
+                    lingfeng.bbsnext.projects.SceneManager scenes = lingfeng.bbsnext.projects.SceneManager.get();
+
+                    if (scenes != null && java.nio.file.Files.isDirectory(scenes.getDirectory()))
+                    {
+                        try (java.util.stream.Stream<java.nio.file.Path> st = java.nio.file.Files.list(scenes.getDirectory()))
+                        {
+                            for (java.nio.file.Path p : (Iterable<java.nio.file.Path>) st::iterator)
+                            {
+                                if (java.nio.file.Files.isRegularFile(p))
+                                {
+                                    spec.scene(p.getFileName().toString(), java.nio.file.Files.readAllBytes(p));
+                                }
+                            }
+                        }
+                    }
+                    if (project != null)
+                    {
+                        java.nio.file.Path meta = project.getDirectory().resolve("project.json");
+                        if (java.nio.file.Files.isRegularFile(meta))
+                        {
+                            spec.projectMeta(java.nio.file.Files.readString(meta));
+                        }
+                    }
+
+                    java.nio.file.Path out = dir.toPath().resolve(name + ".zip");
+                    lingfeng.bbsnext.distribution.WorkPackage.export(out, spec);
+                    BBSMod.LOGGER.info("[EditorBridge] work package exported: {}", out);
+                    MCEFUI.injectScript("toast(" + GSON.toJson("已导出作品包：" + out.getFileName()) + ");");
+                }
+                catch (Throwable t)
+                {
+                    BBSMod.LOGGER.error("[EditorBridge] workPackageExport failed", t);
+                    MCEFUI.injectScript("toast('作品包导出失败：" + String.valueOf(t.getMessage()).replace('\'', ' ') + "', true);");
+                }
+                break;
+            }
+            case "workPackageList":
+            {
+                com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+                java.io.File dir = new java.io.File(Minecraft.getInstance().gameDirectory, "bbs_editor/packages");
+
+                if (dir.isDirectory())
+                {
+                    java.io.File[] fs = dir.listFiles((d, n) -> n.toLowerCase().endsWith(".zip"));
+                    if (fs != null)
+                    {
+                        java.util.Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                        for (java.io.File f : fs) arr.add(f.getName());
+                    }
+                }
+                MCEFUI.injectScript("window.__bbsPackageListResult && window.__bbsPackageListResult(" + arr + ");");
+                break;
+            }
+            case "workPackageImport":
+            {
+                String file = req.has("name") ? req.get("name").getAsString() : "";
+                if (!file.endsWith(".zip") || file.contains("/") || file.contains("\\") || file.contains(".."))
+                {
+                    MCEFUI.injectScript("toast('作品包文件名不合法', true);");
+                    break;
+                }
+
+                java.nio.file.Path zip = new java.io.File(
+                    Minecraft.getInstance().gameDirectory, "bbs_editor/packages/" + file).toPath();
+                try
+                {
+                    lingfeng.bbsnext.distribution.WorkPackage.Manifest manifest =
+                        lingfeng.bbsnext.distribution.WorkPackage.validate(zip);
+                    lingfeng.bbsnext.distribution.WorkPackage.importInto(zip,
+                        lingfeng.bbsnext.distribution.WorkPackage.ImportPolicy.OVERWRITE);
+                    MCEFUI.injectScript("toast(" + GSON.toJson("已导入作品包：" + manifest.name) + ");");
+                }
+                catch (Throwable t)
+                {
+                    BBSMod.LOGGER.error("[EditorBridge] workPackageImport failed", t);
+                    MCEFUI.injectScript("toast('作品包导入失败：" + String.valueOf(t.getMessage()).replace('\'', ' ') + "', true);");
+                }
+                break;
+            }
+            case "audioAddClip":
+            {
+                lingfeng.bbsnext.film.Film film = panel == null ? null : panel.getData();
+                String file = req.has("file") ? req.get("file").getAsString() : "";
+                int tick = req.has("tick") ? Math.max(0, req.get("tick").getAsInt()) : 0;
+                int duration = req.has("duration") ? Math.max(1, Math.min(20 * 600, req.get("duration").getAsInt())) : 120;
+
+                if (film == null || !file.matches("[A-Za-z0-9_\\-]+"))
+                {
+                    MCEFUI.injectScript("toast('音频文件名不合法', true);");
+                    break;
+                }
+
+                java.io.File audioDir = lingfeng.bbsnext.BBSMod.getAudioFolder();
+                boolean exists = new java.io.File(audioDir, file + ".ogg").isFile()
+                    || new java.io.File(audioDir, file + ".wav").isFile();
+
+                if (!exists)
+                {
+                    MCEFUI.injectScript("toast(" + GSON.toJson("未找到音频：" + file + "（放在 assets/audio/，ogg 或 wav）") + ", true);");
+                    break;
+                }
+
+                lingfeng.bbsnext.camera.clips.misc.AudioClientClip clip =
+                    new lingfeng.bbsnext.camera.clips.misc.AudioClientClip();
+                clip.audio.set(lingfeng.bbsnext.resources.Link.assets("audio/" + file));
+                clip.tick.set(tick);
+                clip.duration.set(duration);
+                clip.title.set(file);
+                film.camera.addClip(clip);
+                panel.save();
+                refreshHtml();
+                MCEFUI.injectScript("toast(" + GSON.toJson("已添加音频：" + file + " @ tick " + tick) + ");");
+                break;
+            }
+            case "audioDeleteClip":
+            {
+                lingfeng.bbsnext.film.Film film = panel == null ? null : panel.getData();
+                String id = req.has("id") ? req.get("id").getAsString() : "";
+
+                if (film != null && !id.isEmpty())
+                {
+                    for (lingfeng.bbsnext.utils.clips.Clip c : new java.util.ArrayList<>(film.camera.get()))
+                    {
+                        if (c instanceof lingfeng.bbsnext.camera.clips.misc.AudioClip && id.equals(c.id.get()))
+                        {
+                            lingfeng.bbsnext.resources.Link link =
+                                ((lingfeng.bbsnext.camera.clips.misc.AudioClip) c).audio.get();
+                            if (link != null) lingfeng.bbsnext.BBSModClient.getSounds().stop(link);
+                            film.camera.remove(c);
+                            break;
+                        }
+                    }
+                    panel.save();
+                    refreshHtml();
+                }
+                break;
+            }
+            case "audioScrub":
+            {
+                /* 页面拖动播放头时停声/对齐，避免暂停后音频还在响。 */
+                int cursor = req.has("tick") ? req.get("tick").getAsInt() : (panel == null ? 0 : panel.getCursor());
+                final int c = cursor;
+                Minecraft.getInstance().execute(() -> audioPreview(panel, c, previewPlaying));
+                break;
+            }
+            case "previewShot":
+            {
+                /* 抓页面预览 canvas（含后处理特效），落盘为 PNG。 */
+                String data = req.has("data") ? req.get("data").getAsString() : "";
+                try
+                {
+                    byte[] png = java.util.Base64.getDecoder().decode(data);
+                    File dir = new File(Minecraft.getInstance().gameDirectory, "bbs_editor/screenshots");
+                    dir.mkdirs();
+                    String name = "preview_" + System.currentTimeMillis() + ".png";
+                    Files.write(dir.toPath().resolve(name), png);
+                    MCEFUI.injectScript("toast(" + GSON.toJson("已保存预览截图：bbs_editor/screenshots/" + name) + ");");
+                }
+                catch (Throwable t)
+                {
+                    MCEFUI.injectScript("toast('预览截图失败', true)");
+                }
+                break;
+            }
+            /* Evaluator 资产：曲线/路径/函数/修饰器/组件统一走 .eval，
+             * 前端曲线库/节点图/社区上架共用这套读写（任务书 §5）。 */
+            case "evalList":
+            case "evalRead":
+            case "evalSave":
+            case "evalDelete":
+            case "evalEval":
+            {
+                JsonObject res = evalAction(panel, action, req);
+                if (req.has("__id")) res.addProperty("__id", req.get("__id").getAsString());
+                MCEFUI.injectScript("window.__bbsEvalResult && window.__bbsEvalResult(" + res + ");");
+                break;
+            }
+            /* 动画控制台：求值系统的文本入口，与节点图同一份数据（任务书批次二 §1）。 */
+            case "consoleEval":
+            case "consoleSave":
+            case "consoleList":
+            {
+                JsonObject res = consoleAction(panel, action, req);
+                if (req.has("__id")) res.addProperty("__id", req.get("__id").getAsString());
+                MCEFUI.injectScript("window.__bbsConsoleResult && window.__bbsConsoleResult(" + res + ");");
+                break;
+            }
+            case "exportProjectDoc":
+            {
+                /* 工程文档导出：此前只有 Java API，没有编辑器入口。 */
+                String kind = req.has("kind") ? req.get("kind").getAsString() : "scene";
+                java.io.File out = null;
+                try
+                {
+                    if ("sequence".equals(kind))
+                    {
+                        SequenceManager mgr = SequenceManager.get();
+                        lingfeng.bbsnext.projects.Sequence seq = (mgr == null || activeSequenceId == null)
+                            ? null : mgr.getById(activeSequenceId);
+                        if (seq != null) out = mgr.exportSequence(seq);
+                    }
+                    else
+                    {
+                        SceneManager mgr = SceneManager.get();
+                        lingfeng.bbsnext.projects.Scene scene = mgr == null ? null : mgr.getCurrent();
+                        if (scene != null) out = mgr.exportScene(scene);
+                    }
+                }
+                catch (Throwable t)
+                {
+                    BBSMod.LOGGER.error("[EditorBridge] exportProjectDoc failed", t);
+                }
+
+                if (out != null)
+                {
+                    MCEFUI.injectScript("toast(" + GSON.toJson("已导出：" + out.getName()) + ");");
+                }
+                else
+                {
+                    MCEFUI.injectScript("toast('导出失败：当前没有激活的" + ("sequence".equals(kind) ? "序列" : "场景") + "', true);");
+                }
+                break;
+            }
             default:
                 return "{\"ok\":false,\"error\":\"unknown action " + action + "\"}";
         }
@@ -2973,6 +3518,27 @@ public class EditorBridge implements IHtmlBridge
         BaseType data = replay.toData();
         MapType document = data instanceof MapType map ? map : new MapType();
 
+        /* 角色剥离：把场景级"角色属性关键帧轨"里属于本角色的那部分一起打包。
+         * 这些轨存在 Scene 而非 Replay 里，历史上放入背包会静默丢失。 */
+        SceneManager sm = SceneManager.get();
+        Scene sc = sm == null ? null : sm.getCurrent();
+
+        if (sc != null)
+        {
+            sc.ensureActorPropTracks();
+            java.util.List<Scene.ActorPropTrack> mine = new ArrayList<>();
+
+            for (Scene.ActorPropTrack t : sc.actorPropTracks)
+            {
+                if (t.ri == index) mine.add(t);
+            }
+
+            if (!mine.isEmpty())
+            {
+                document.putString("_bbs_actor_props", GSON.toJson(mine));
+            }
+        }
+
         java.util.List<String> errors = Backpack.exportDocument(project, replay.getName(), Backpack.TYPE_REPLAY, document);
 
 
@@ -3043,9 +3609,45 @@ public class EditorBridge implements IHtmlBridge
             return "{\"ok\":false,\"error\":\"没有打开的作品\"}";
         }
 
+        int newIndex = film.replays.getAllTyped().size();
         Replay replay = film.replays.addReplay();
 
         replay.fromData(document);
+
+        /* 还原随角色打包过来的属性关键帧轨，ri 重绑定到新角色下标。 */
+        String propsJson = document.has("_bbs_actor_props") ? document.getString("_bbs_actor_props") : null;
+
+        if (propsJson != null && !propsJson.isEmpty())
+        {
+            try
+            {
+                java.util.List<Scene.ActorPropTrack> tracks = GSON.fromJson(propsJson,
+                    new com.google.gson.reflect.TypeToken<java.util.List<Scene.ActorPropTrack>>() {}.getType());
+
+                SceneManager sm = SceneManager.get();
+                Scene sc = sm == null ? null : sm.getCurrent();
+
+                if (sc != null && tracks != null)
+                {
+                    sc.ensureActorPropTracks();
+
+                    for (Scene.ActorPropTrack t : tracks)
+                    {
+                        t.ri = newIndex;
+                        sc.actorPropTracks.add(t);
+                    }
+
+                    sm.saveIndex();
+                }
+            }
+            catch (Throwable t)
+            {
+                BBSMod.LOGGER.warn("[Backpack] 角色属性轨还原失败: {}", t.toString());
+            }
+
+            document.remove("_bbs_actor_props");
+        }
+
         panel.setReplay(replay);
         refreshHtml();
 
@@ -4384,6 +4986,8 @@ public class EditorBridge implements IHtmlBridge
             ci++;
         }
         o.add("characters", chars);
+        /* 轨迹类型表由注册表给出：贡献者注册新类型后，编辑器下拉自动多一项。 */
+        o.add("pathTypes", lingfeng.bbsnext.paths.PathRegistry.toJson());
 
         if ("action".equals(type))
         {
@@ -4409,7 +5013,26 @@ public class EditorBridge implements IHtmlBridge
                     a.addProperty("tick", clip.tick.get());
                     a.addProperty("duration", clip.duration.get());
                     a.addProperty("frequency", ac.frequency.get());
-                    a.addProperty("kind", clip instanceof ScriptActionClip ? "script" : clip instanceof LocomotionActionClip ? "locomotion" : "action");
+                    /* 动作绑定：片段内重复、位置绑定源/偏移、曲线缓动。 */
+                    a.addProperty("loopCount", ac.loopCount.get());
+                    a.addProperty("bindMode", ac.bindMode.get());
+                    a.addProperty("bindTarget", ac.bindTarget.get());
+                    a.addProperty("bindX", ac.bindOffsetX.get());
+                    a.addProperty("bindY", ac.bindOffsetY.get());
+                    a.addProperty("bindZ", ac.bindOffsetZ.get());
+                    a.addProperty("ease", ac.ease.get());
+                    a.addProperty("easeScript", ac.easeScript.get());
+                    a.addProperty("pivotMode", ac instanceof PathActionClip ? ((PathActionClip) ac).pivotMode.get() : "none");
+                    a.addProperty("pivotTarget", ac instanceof PathActionClip ? ((PathActionClip) ac).pivotTarget.get() : "");
+                    a.addProperty("pivotX", ac instanceof PathActionClip ? ((PathActionClip) ac).pivotX.get() : 0F);
+                    a.addProperty("pivotY", ac instanceof PathActionClip ? ((PathActionClip) ac).pivotY.get() : 0F);
+                    a.addProperty("pivotZ", ac instanceof PathActionClip ? ((PathActionClip) ac).pivotZ.get() : 0F);
+                    a.addProperty("anchorX", ac instanceof PathActionClip ? ((PathActionClip) ac).anchorX.get() : 0F);
+                    a.addProperty("anchorY", ac instanceof PathActionClip ? ((PathActionClip) ac).anchorY.get() : 0F);
+                    a.addProperty("anchorZ", ac instanceof PathActionClip ? ((PathActionClip) ac).anchorZ.get() : 0F);
+                    a.addProperty("kind", clip instanceof ScriptActionClip ? "script"
+                        : clip instanceof PathActionClip ? "path"
+                        : clip instanceof LocomotionActionClip ? "locomotion" : "action");
                     a.addProperty("layer", clip.layer.get());
                     a.addProperty("enabled", clip.enabled.get());
                     a.addProperty("blendIn", clip.envelope.fadeIn.get());
@@ -4457,6 +5080,21 @@ public class EditorBridge implements IHtmlBridge
                         }
                         a.add("params", params);
                     }
+                    /* 轨迹动作：起点/终点/朝向 + 关键点/脚本源码，检查器据此生成控件。 */
+                    if (clip instanceof PathActionClip path)
+                    {
+                        a.addProperty("pathType", path.pathType.get());
+                        a.addProperty("fromX", path.fromX.get());
+                        a.addProperty("fromY", path.fromY.get());
+                        a.addProperty("fromZ", path.fromZ.get());
+                        a.addProperty("toX", path.toX.get());
+                        a.addProperty("toY", path.toY.get());
+                        a.addProperty("toZ", path.toZ.get());
+                        a.addProperty("yawFrom", path.yawFrom.get());
+                        a.addProperty("yawTo", path.yawTo.get());
+                        a.addProperty("keysJson", path.keysJson.get());
+                        a.addProperty("pathScript", path.pathScript.get());
+                    }
                     /* 动作组：输出子动作，前端据此展开成"子时间轴"（倒三角）。
                      * 子动作的 tick 是相对组起点，与 ActionGroup.applyAction 一致。 */
                     if (clip instanceof lingfeng.bbsnext.film.replays.ActionGroup grp)
@@ -4464,6 +5102,7 @@ public class EditorBridge implements IHtmlBridge
                         a.addProperty("kind", "group");
                         a.addProperty("author", grp.author.get());
                         a.addProperty("appliesTo", grp.appliesTo.get());
+                        a.addProperty("transitionScript", grp.transitionScript.get());
 
                         JsonArray subs = new JsonArray();
                         int si = 0;
@@ -4569,6 +5208,7 @@ public class EditorBridge implements IHtmlBridge
                 go.addProperty("count", group.subActions.get().size());
                 go.addProperty("author", group.author.get());
                 go.addProperty("appliesTo", group.appliesTo.get());
+                go.addProperty("bindSpec", group.bindSpec.get());
 
                 boolean allClient = !group.subActions.get().isEmpty();
 
@@ -4586,6 +5226,18 @@ public class EditorBridge implements IHtmlBridge
             }
         }
         o.add("actionGroups", groups);
+
+        /* 动作适配角色（bindSpec）编辑需要一份可用角色清单：id + 名字 + 类型。 */
+        JsonArray actorOpts = new JsonArray();
+        for (ActorDefinition ad : ActorLibrary.getAll())
+        {
+            JsonObject ao = new JsonObject();
+            ao.addProperty("id", ad.id);
+            ao.addProperty("name", ad.name);
+            ao.addProperty("kind", ad.kind);
+            actorOpts.add(ao);
+        }
+        o.add("actorOptions", actorOpts);
 
         return o;
     }
@@ -4798,6 +5450,87 @@ public class EditorBridge implements IHtmlBridge
     private static long storeBaseAt;
 
     /** 商店地址：读 config/bbs-n/store.json 的 {@code url} 字段，缓存 10s，缺省 localhost:8080。 */
+    /**
+     * 社区商店下载的字节落库。按文件后缀分流到对应资源库，写完 reload 让素材箱可见。
+     * 返回 JSON 供页面 __bbsStoreImportResult 回调。
+     */
+    private static JsonObject importStoreAsset(JsonObject req)
+    {
+        JsonObject out = new JsonObject();
+
+        try
+        {
+            String data = req.has("data") ? req.get("data").getAsString() : "";
+            String fileName = req.has("fileName") ? req.get("fileName").getAsString() : "";
+
+            if (data.isEmpty())
+            {
+                out.addProperty("ok", false);
+                out.addProperty("error", "空文件");
+                return out;
+            }
+
+            byte[] bytes = java.util.Base64.getDecoder().decode(data);
+            String lower = fileName.toLowerCase();
+
+            if (lower.endsWith(".bsa"))
+            {
+                ActorDefinition def = ActorDefinition.fromJson(
+                    com.google.gson.JsonParser.parseString(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject());
+                ActorLibrary.save(def);
+                ActorLibrary.reload();
+            }
+            else if (lower.endsWith(".bsi"))
+            {
+                ItemDefinition def = ItemDefinition.fromJson(
+                    com.google.gson.JsonParser.parseString(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject());
+                ItemLibrary.save(def);
+                ItemLibrary.reload();
+            }
+            else if (lower.endsWith(".bsm"))
+            {
+                lingfeng.bbsnext.actors.ModuleDefinition def = lingfeng.bbsnext.actors.ModuleDefinition.fromJson(
+                    com.google.gson.JsonParser.parseString(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject());
+                ModuleRegistry.save(def);
+                ModuleRegistry.reload();
+            }
+            else if (lower.endsWith(".bsac"))
+            {
+                /* 动作组：写到动作库目录，随后全量重载。 */
+                java.nio.file.Path dir = ActionGroupLibrary.getFolder().toPath();
+                java.nio.file.Files.createDirectories(dir);
+                java.nio.file.Files.write(dir.resolve(safeStoreName(fileName)), bytes);
+                ActionGroupLibrary.loadAll();
+            }
+            else
+            {
+                out.addProperty("ok", false);
+                out.addProperty("error", "不支持的文件类型: " + fileName);
+                return out;
+            }
+
+            out.addProperty("ok", true);
+            out.addProperty("name", fileName);
+        }
+        catch (Throwable t)
+        {
+            out.addProperty("ok", false);
+            out.addProperty("error", t.toString());
+            BBSMod.LOGGER.warn("[Store] 导入失败: {}", t.toString());
+        }
+
+        return out;
+    }
+
+    /** 商店文件名消毒：去路径分隔符，防目录穿越。 */
+    private static String safeStoreName(String name)
+    {
+        String n = name.replace('\\', '/');
+        int slash = n.lastIndexOf('/');
+        if (slash >= 0) n = n.substring(slash + 1);
+        return n.replace("..", "_").trim();
+    }
+
     private static String storeBaseUrl()
     {
         long now = System.currentTimeMillis();
@@ -4834,33 +5567,63 @@ public class EditorBridge implements IHtmlBridge
         refreshHtml();
     }
 
+    /** 动作库预设：{标题, 片段类型, 子参数, 图标, 一句话说明, 是否开发者向}。
+     *  单一事实源：既喂素材箱卡片（getStateJson），也喂老的动作创建菜单。 */
+    private static final String[][] ACTION_PRESETS = {
+        {"走路", "locomotion", "walk", "character", "角色向前走 · 20 帧", "false"},
+        {"奔跑", "locomotion", "run", "character", "跑步循环 · 20 帧", "false"},
+        {"空闲", "locomotion", "idle", "character", "原地待机 · 20 帧", "false"},
+        {"攻击", "attack", null, "entity", "挥拳攻击 · 20 帧", "false"},
+        {"挥击", "swipe", null, "item", "手臂挥动 · 20 帧", "false"},
+        {"破坏方块", "break_block", null, "work", "对着方块挖掘 · 20 帧", "false"},
+        {"放置方块", "place_block", null, "work", "放下方块 · 20 帧", "false"},
+        {"钓鱼", "use_item", "fishing_rod", "item", "持竿钓鱼 · 20 帧", "false"},
+        {"聊天", "chat", null, "info", "播放聊天消息 · 20 帧", "false"},
+        {"命令", "command", null, "code", "执行一条命令 · 20 帧", "false"},
+        {"丢物品", "drop_item", null, "item", "丢出手上物品 · 20 帧", "false"},
+        {"脚本动作", "script", null, "code", "用 JavaScript 自定义（开发者）", "true"},
+        {"轨迹动作", "path_follow", null, "map", "自定义移动轨迹（开发者）", "true"}
+    };
+
+    /** 把预设清单推给页面，卡片按此渲染，不再靠前后端各写一份索引顺序。 */
+    private static com.google.gson.JsonArray actionPresetsJson()
+    {
+        com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+
+        for (String[] p : ACTION_PRESETS)
+        {
+            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+
+            o.addProperty("title", p[0]);
+            o.addProperty("type", p[1]);
+            o.addProperty("icon", p[3]);
+            o.addProperty("desc", p[4]);
+            o.addProperty("advanced", Boolean.parseBoolean(p[5]));
+            arr.add(o);
+        }
+
+        return arr;
+    }
+
     private static void aeCreateAction(UIFilmPanel panel, int presetIndex)
     {
         Film film = panel.getData();
         int ri = editorReplayIndex();
         if (film == null || ri < 0 || ri >= film.replays.getList().size()) return;
         Replay replay = film.replays.getList().get(ri);
-        String[][] presets = {
-            {"走路", "locomotion", "walk"},
-            {"奔跑", "locomotion", "run"},
-            {"空闲", "locomotion", "idle"},
-            {"攻击", "attack", null},
-            {"挥击", "swipe", null},
-            {"破坏方块", "break_block", null},
-            {"放置方块", "place_block", null},
-            {"钓鱼", "use_item", "fishing_rod"},
-            {"聊天", "chat", null},
-            {"命令", "command", null},
-            {"丢物品", "drop_item", null},
-            {"脚本动作", "script", null}
-        };
-        if (presetIndex < 0 || presetIndex >= presets.length) return;
+        if (presetIndex < 0 || presetIndex >= ACTION_PRESETS.length) return;
         if (!"action".equals(replay.characterType.get()))
         {
             MCEFUI.injectScript("toast('关键帧角色不支持动作，请先设为动作角色', true)");
             return;
         }
-        String[] p = presets[presetIndex];
+        addActionPreset(film, replay, ACTION_PRESETS[presetIndex]);
+        refreshHtml();
+    }
+
+    /** 真正把一条预设插进角色轨；aeCreateAction 与 actionQuickAdd 共用。 */
+    private static void addActionPreset(Film film, Replay replay, String[] p)
+    {
         BaseValue.edit(film, f ->
         {
             Clip c = BBSMod.getFactoryActionClips().create(Link.bbs(p[1]));
@@ -4870,11 +5633,72 @@ public class EditorBridge implements IHtmlBridge
                 ac.duration.set(20);
                 if (c instanceof LocomotionActionClip loc && p[2] != null) loc.mode.set(p[2]);
                 if (c instanceof ItemActionClip item && p[2] != null) item.itemStack.set(p[2].equals("fishing_rod") ? new ItemStack(Items.FISHING_ROD) : ItemStack.EMPTY);
+                if (c instanceof PathActionClip path)
+                {
+                    /* 新建一个轨迹动作就给可见的默认值：从角色起点向右 4 格，
+                     * 拖进角色轨后立刻能看出效果，再在检查器里改起点终点。 */
+                    float x = replay.keyframes.x.interpolate(0).floatValue();
+                    float y = replay.keyframes.y.interpolate(0).floatValue();
+                    float z = replay.keyframes.z.interpolate(0).floatValue();
+                    path.fromX.set(x); path.fromY.set(y); path.fromZ.set(z);
+                    path.toX.set(x + 4F); path.toY.set(y); path.toZ.set(z);
+                }
                 replay.actions.addClip(ac);
                 actionEditorSelected = replay.actions.get().size() - 1;
             }
         });
+    }
+
+    /**
+     * 小白路径：点素材箱的一张动作卡片 = 有角色就加到该角色、没角色自动建一个，
+     * 然后立刻启动真实预览。脚本/轨迹类预设不在素材箱卡片里出现，但后端仍允许。
+     */
+    private static void actionQuickAdd(UIFilmPanel panel, int presetIndex)
+    {
+        Film film = panel == null ? null : panel.getData();
+
+        if (film == null || presetIndex < 0 || presetIndex >= ACTION_PRESETS.length)
+        {
+            return;
+        }
+
+        int ri = editorReplayIndex();
+        Replay replay = ri >= 0 && ri < film.replays.getList().size()
+            ? film.replays.getList().get(ri) : null;
+
+        /* 没有选中角色时自动建一个动作角色，别让新手卡在"先建角色"这一步。
+         * 复用 createCharacter 的真实落盘链路，只把结果留在本方法内继续用。 */
+        if (replay == null || !"action".equals(replay.characterType.get()))
+        {
+            final int newIndex = film.replays.getList().size();
+            Minecraft.getInstance().execute(() ->
+            {
+                createCharacter(panel, "动作角色", "MODEL", "action", "", true, true, false);
+                Film f2 = panel.getData();
+                Replay r2 = f2 != null && newIndex < f2.replays.getList().size()
+                    ? f2.replays.getList().get(newIndex) : null;
+
+                if (r2 == null)
+                {
+                    return;
+                }
+
+                addActionPreset(f2, r2, ACTION_PRESETS[presetIndex]);
+                focusedCharacterIndex = newIndex;
+                focusedCharacterId = replayIdByIndex(f2, newIndex);
+                actionEditorReplay = newIndex;
+                actionEditorReplayId = focusedCharacterId;
+                refreshHtml();
+                pushWebglModels(panel);
+                aePreviewStart(panel);
+            });
+
+            return;
+        }
+
+        addActionPreset(film, replay, ACTION_PRESETS[presetIndex]);
         refreshHtml();
+        aePreviewStart(panel);
     }
 
     private static void aeDeleteAction(UIFilmPanel panel, int ai)
@@ -5301,6 +6125,8 @@ public class EditorBridge implements IHtmlBridge
     private static java.io.ByteArrayOutputStream videoSink = null;
     private static String videoSinkName = "bbs_export";
     private static String videoSinkExt = "mp4";
+    private static boolean videoSinkGif = false;
+    private static final java.util.List<String> videoSinkTextures = new java.util.ArrayList<>();
     private static int videoSinkNext = 0;
     private static int videoSinkGot = 0;
     private static int videoSinkSize = 0;
@@ -5357,6 +6183,16 @@ public class EditorBridge implements IHtmlBridge
         videoSinkName = req.has("name") ? req.get("name").getAsString() : "bbs_export";
         videoSinkName = videoSinkName.replaceAll("[^A-Za-z0-9_\\-]", "_");
         videoSinkExt = req.has("ext") ? req.get("ext").getAsString().replaceAll("[^A-Za-z0-9]", "") : "mp4";
+        videoSinkGif = req.has("gif") && req.get("gif").getAsBoolean();
+        videoSinkTextures.clear();
+        if (req.has("textures") && req.get("textures").isJsonArray())
+        {
+            for (com.google.gson.JsonElement e : req.getAsJsonArray("textures"))
+            {
+                String b = e.getAsString();
+                if (b.matches("bbs_(models|world|blocks|extra)")) videoSinkTextures.add(b);
+            }
+        }
         videoSinkNext = 0;
         videoSinkGot = 0;
         videoSinkSize = size;
@@ -5415,13 +6251,41 @@ public class EditorBridge implements IHtmlBridge
 
             if (videoSinkSize > 0 && videoSinkGot != videoSinkSize)
             {
-                /* 控制台通道若在传输中截断，这里能立刻看出来（否则只是一个损坏的 MP4） */
+                /* 控制台通道若在传输中截断，这里能立刻看出来（否则只是一个损坏的 MP4 / OBJ） */
                 BBSMod.LOGGER.error("[EditorBridge] video size mismatch: got {} of {} bytes ({} chunks) - transport truncated",
                     videoSinkGot, videoSinkSize, videoSinkNext);
             }
 
-            BBSMod.LOGGER.info("[EditorBridge] video exported: {} ({} KB, {} chunks)", out, videoSinkGot / 1024, videoSinkNext);
-            MCEFUI.injectScript("window.__bbsExportDone && window.__bbsExportDone(" + GSON.toJson(out.getName()) + ");");
+            if ("obj".equals(videoSinkExt))
+            {
+                /* 贴图已由页面单独落盘；这里只为真实存在的 PNG 写 map_Kd，避免指向空文件。 */
+                java.util.Map<String, String> tex = new java.util.HashMap<>();
+                for (String b : videoSinkTextures)
+                {
+                    String fileName = videoSinkName + "_" + b + ".png";
+                    if (new java.io.File(dir, fileName).isFile()) tex.put(b, fileName);
+                }
+
+                StringBuilder mtl = new StringBuilder("# BBS NEXT (LingPu) materials\n")
+                    .append("# static frame snapshot; map_Kd only for buckets with a real texture\n");
+                appendMtl(mtl, "bbs_models", 0.62, 0.66, 0.72, 10, tex);
+                appendMtl(mtl, "bbs_world", 0.78, 0.78, 0.78, 8, tex);
+                appendMtl(mtl, "bbs_blocks", 0.72, 0.72, 0.72, 8, tex);
+                appendMtl(mtl, "bbs_extra", 0.70, 0.70, 0.70, 8, tex);
+                java.nio.file.Files.writeString(new java.io.File(dir, videoSinkName + ".mtl").toPath(), mtl.toString());
+            }
+            else if (videoSinkGif && "mp4".equals(videoSinkExt))
+            {
+                final java.io.File mp4 = out;
+                new Thread(() -> convertToGif(mp4), "bbs-gif-export").start();
+            }
+
+            BBSMod.LOGGER.info("[EditorBridge] asset exported: {} ({} KB, {} chunks)", out, videoSinkGot / 1024, videoSinkNext);
+            /* 贴图只是 OBJ 的附属文件，别为每张 PNG 弹一次「导出完成」。 */
+            if (!"png".equals(videoSinkExt))
+            {
+                MCEFUI.injectScript("window.__bbsExportDone && window.__bbsExportDone(" + GSON.toJson(out.getName()) + ");");
+            }
         }
         catch (Throwable t)
         {
@@ -5430,6 +6294,92 @@ public class EditorBridge implements IHtmlBridge
         finally
         {
             videoSink = null;
+        }
+    }
+
+    /** 递归收集 assets 目录下的外部资产相对路径（/ 分隔），交给 WorkPackage.Spec。 */
+    private static void collectWorkAssets(java.io.File root, String prefix,
+        lingfeng.bbsnext.distribution.WorkPackage.Spec spec)
+    {
+        java.io.File[] fs = root.listFiles();
+        if (fs == null) return;
+
+        for (java.io.File f : fs)
+        {
+            String rel = prefix.isEmpty() ? f.getName() : prefix + "/" + f.getName();
+            if (f.isDirectory()) collectWorkAssets(f, rel, spec);
+            else spec.asset(rel);
+        }
+    }
+
+    private static void appendMtl(StringBuilder sb, String name, double r, double g, double b, int ns,
+        java.util.Map<String, String> tex)
+    {
+        sb.append("newmtl ").append(name)
+            .append("\nKd ").append(r).append(' ').append(g).append(' ').append(b)
+            .append("\nKa 0.10 0.10 0.10\nKs 0.05 0.05 0.05\nNs ").append(ns).append('\n');
+
+        String t = tex.get(name);
+        if (t != null) sb.append("map_Kd ").append(t).append('\n');
+        sb.append('\n');
+    }
+
+    /** 定位 ffmpeg：显式环境变量 → 游戏目录 → 用户本机安装 → PATH。 */
+    private static java.io.File findFfmpeg()
+    {
+        String[] candidates = new String[] {
+            System.getenv("BBS_FFMPEG"),
+            new java.io.File(Minecraft.getInstance().gameDirectory, "bbs_editor/ffmpeg.exe").getAbsolutePath(),
+            new java.io.File(Minecraft.getInstance().gameDirectory, "bbs_editor/ffmpeg").getAbsolutePath(),
+            "D:/DEV/ffmpeg/ffmpeg.exe",
+            "ffmpeg"
+        };
+
+        for (String c : candidates)
+        {
+            if (c == null || c.isEmpty()) continue;
+            java.io.File f = new java.io.File(c);
+            if (f.isFile() && f.canExecute()) return f;
+        }
+
+        /* PATH 查找没有绝对路径，交给 ProcessBuilder 自己解析。 */
+        return new java.io.File("ffmpeg");
+    }
+
+    /** MP4 → GIF：调外部 ffmpeg，调色板两遍法保证画质。异步执行，不阻塞游戏线程。 */
+    private static void convertToGif(java.io.File mp4)
+    {
+        java.io.File gif = new java.io.File(mp4.getParentFile(), mp4.getName().replaceAll("\\.mp4$", "") + ".gif");
+
+        try
+        {
+            java.io.File exe = findFfmpeg();
+            /* 裸命令名必须原样交给 ProcessBuilder，绝对化会变成「游戏目录/ffmpeg」而找不到 PATH。 */
+            String cmd = exe.getPath().indexOf('/') < 0 && exe.getPath().indexOf('\\') < 0
+                ? exe.getPath() : exe.getAbsolutePath();
+            ProcessBuilder pb = new ProcessBuilder(
+                cmd, "-y", "-i", mp4.getAbsolutePath(),
+                "-vf", "fps=12,scale=480:-2:flags=lanczos,split[s0][s1];[s0]palettegen[p];[s1][p]paletteuse",
+                "-loop", "0", gif.getAbsolutePath());
+            pb.redirectErrorStream(true);
+            Process p = pb.start();
+            String log = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            int code = p.waitFor();
+
+            if (code != 0)
+            {
+                throw new IllegalStateException("ffmpeg exit=" + code + " " + log.substring(Math.max(0, log.length() - 600)));
+            }
+
+            BBSMod.LOGGER.info("[EditorBridge] gif exported: {}", gif);
+            Minecraft.getInstance().execute(() -> MCEFUI.injectScript("toast(" + GSON.toJson("已导出 GIF：" + gif.getName()) + ");"));
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] gif export failed", t);
+            String msg = t.getMessage() == null ? t.toString() : t.getMessage();
+            Minecraft.getInstance().execute(() -> MCEFUI.injectScript(
+                "toast(" + GSON.toJson("GIF 导出失败：" + msg) + ", true);"));
         }
     }
 
@@ -5466,6 +6416,59 @@ public class EditorBridge implements IHtmlBridge
         return duration;
     }
 
+    /** 编辑器预览的音频驱动：复用游戏内 AudioClientClip 的同一套 SoundManager，
+     *  按播放头定位到 clip 内的相对秒数。后台播放循环通过 Minecraft.execute
+     *  把 OpenAL 操作切回主线程；不在有效区间的 link 立即 stop，避免暂停后还在响。 */
+    private static void audioPreview(UIFilmPanel panel, int cursor, boolean playing)
+    {
+        lingfeng.bbsnext.film.Film film = panel == null ? null : panel.getData();
+
+        if (film == null) return;
+
+        java.util.Set<lingfeng.bbsnext.resources.Link> active = new java.util.HashSet<>();
+
+        for (lingfeng.bbsnext.utils.clips.Clip c : film.camera.get())
+        {
+            if (!(c instanceof lingfeng.bbsnext.camera.clips.misc.AudioClip)) continue;
+            lingfeng.bbsnext.camera.clips.misc.AudioClip a =
+                (lingfeng.bbsnext.camera.clips.misc.AudioClip) c;
+            lingfeng.bbsnext.resources.Link link = a.audio.get();
+
+            if (link == null || !a.enabled.get()) continue;
+
+            int local = cursor - a.tick.get();
+
+            if (!playing || local < 0 || local >= a.duration.get()) continue;
+
+            active.add(link);
+
+            try
+            {
+                lingfeng.bbsnext.audio.SoundPlayer p = lingfeng.bbsnext.BBSModClient.getSounds().playUnique(link);
+
+                if (p == null) continue;
+
+                if (!p.isPlaying()) p.play();
+
+                float t = lingfeng.bbsnext.camera.utils.TimeUtils.toSeconds(a.offset.get()) + local / 20F;
+
+                if (Math.abs(p.getPlaybackPosition() - t) > 0.05F) p.setPlaybackPosition(t);
+            }
+            catch (Throwable t)
+            {
+                BBSMod.LOGGER.warn("[EditorBridge] audio preview failed for {}", link, t);
+            }
+        }
+
+        for (lingfeng.bbsnext.utils.clips.Clip c : film.camera.get())
+        {
+            if (!(c instanceof lingfeng.bbsnext.camera.clips.misc.AudioClip)) continue;
+            lingfeng.bbsnext.resources.Link link =
+                ((lingfeng.bbsnext.camera.clips.misc.AudioClip) c).audio.get();
+            if (link != null && !active.contains(link)) lingfeng.bbsnext.BBSModClient.getSounds().stop(link);
+        }
+    }
+
     /** Toggle local playback of the main preview. Advances the panel cursor
      *  (runner.ticks) on a background thread so the timeline playhead and
      *  every scrub-linked view stay in sync with zero extra plumbing. */
@@ -5487,6 +6490,7 @@ public class EditorBridge implements IHtmlBridge
                 }
 
                 previewThread = null;
+                Minecraft.getInstance().execute(() -> audioPreview(panel, panel.getCursor(), false));
             }
         }
         else
@@ -5529,6 +6533,8 @@ public class EditorBridge implements IHtmlBridge
 
             panel.setCursor(cursor);
             pushWebglTransforms(panel);
+            final int audioCursor = cursor;
+            Minecraft.getInstance().execute(() -> audioPreview(panel, audioCursor, true));
             MCEFUI.injectScript("window.bbsState.cursor=" + cursor + ";if(window.bbsState&&typeof renderTimeline==='function')renderTimeline(window.bbsState);");
         }
     }
@@ -5708,6 +6714,47 @@ public class EditorBridge implements IHtmlBridge
                         }
 
                         m.add("quads", quads);
+
+                        /* 骨骼/肢体列表：把模型真实的 group（骨骼）按层级顺序推给页面，
+                         * 检视面板据此列出"这个角色有哪些肢体"，不再靠猜。 */
+                        JsonArray bones = new JsonArray();
+                        for (ModelGroup g : model.getOrderedGroups())
+                        {
+                            JsonObject bo = new JsonObject();
+                            bo.addProperty("id", g.id);
+                            bo.addProperty("visible", g.visible);
+                            bo.addProperty("parent", g.parent == null ? "" : g.parent.id);
+                            bones.add(bo);
+                        }
+                        m.add("bones", bones);
+
+                        JsonObject tf = webglTransform(r, cursor, ri);
+                        m.addProperty("px", tf.get("px").getAsFloat());
+                        m.addProperty("py", tf.get("py").getAsFloat());
+                        m.addProperty("pz", tf.get("pz").getAsFloat());
+                        m.addProperty("ms", tf.get("ms").getAsFloat());
+                        m.addProperty("ry", tf.get("ry").getAsFloat());
+                        m.addProperty("rp", tf.get("rp").getAsFloat());
+                        m.addProperty("hasPos", !r.keyframes.x.isEmpty());
+                        models.add(m);
+                    }
+                }
+                else if (r.form.get() instanceof MobForm mb)
+                {
+                    /* 玩家皮肤 / 原版生物角色：走 MobPreviewBakery 把实体模型烘成
+                     * 同构 quads（entry 字段与 ModelForm 完全一致，页面零改动）。 */
+                    MobPreviewBakery.BakedMesh baked = MobPreviewBakery.bake(mb);
+
+                    if (baked != null && baked.quads.size() >= 20)
+                    {
+                        JsonObject m = new JsonObject();
+
+                        m.addProperty("replay", ri);
+                        m.addProperty("label", r.getName());
+                        m.addProperty("tw", 64);
+                        m.addProperty("th", 64);
+                        m.addProperty("texture", baked.texture);
+                        m.add("quads", baked.quads);
                         JsonObject tf = webglTransform(r, cursor, ri);
                         m.addProperty("px", tf.get("px").getAsFloat());
                         m.addProperty("py", tf.get("py").getAsFloat());
@@ -6555,6 +7602,48 @@ public class EditorBridge implements IHtmlBridge
 
         panel.save();
         pushActorInspector(panel, r.getId(), ri);
+    }
+
+    /** 角色定义（.bsa）元信息编辑：作者 / 外观类型（纯框架 或 框架+可换贴图）。
+     *  按角色定义绝对 ID 解析，写回并落盘。与 setActorMeta（编辑的是场景轨道 Replay）区分开。 */
+    private static void setActorDefMeta(UIFilmPanel panel, JsonObject req)
+    {
+        String actorId = req.has("actorId") ? req.get("actorId").getAsString() : null;
+
+        if (actorId == null || actorId.isEmpty() || !req.has("key") || !req.has("value"))
+        {
+            return;
+        }
+
+        ActorDefinition def = ActorLibrary.find(actorId);
+
+        if (def == null)
+        {
+            MCEFUI.injectScript("toast('找不到角色定义: " + actorId + "', true);");
+            return;
+        }
+
+        String key = req.get("key").getAsString();
+        String value = req.get("value").getAsString();
+
+        switch (key)
+        {
+            case "author":
+                def.author = value;
+                break;
+            case "appearanceType":
+                if (ActorDefinition.APPEARANCE_FRAME.equals(value) || ActorDefinition.APPEARANCE_TEXTURED.equals(value))
+                {
+                    def.appearanceType = value;
+                }
+                break;
+            default:
+                return;
+        }
+
+        ActorLibrary.save(def);
+        ActorLibrary.reload();
+        refreshHtml();
     }
 
     /** 删除指定角色属性轨 tick 处的关键帧。 */
@@ -8589,6 +9678,7 @@ public class EditorBridge implements IHtmlBridge
         {
             if (req.has("author") && !req.get("author").isJsonNull()) group.author.set(req.get("author").getAsString());
             if (req.has("appliesTo") && !req.get("appliesTo").isJsonNull()) group.appliesTo.set(req.get("appliesTo").getAsString());
+            if (req.has("bindSpec") && !req.get("bindSpec").isJsonNull()) group.bindSpec.set(req.get("bindSpec").getAsString());
         }
         BaseValue.edit(film, f ->
         {
@@ -8612,6 +9702,943 @@ public class EditorBridge implements IHtmlBridge
         });
         ActionGroupLibrary.addGroup(group.copy());
         refreshHtml();
+    }
+
+    private static JsonObject resultOf(boolean ok, String message)
+    {
+        JsonObject out = new JsonObject();
+        out.addProperty("ok", ok);
+        out.addProperty("message", message == null ? "" : message);
+        return out;
+    }
+
+    /** .eval 资产的二级分派：列表 / 读取 / 保存 / 删除 / 即时求值。 */
+    private static JsonObject evalAction(UIFilmPanel panel, String action, JsonObject req)
+    {
+        try
+        {
+            switch (action)
+            {
+                case "evalList":
+                {
+                    String kind = req.has("kind") ? req.get("kind").getAsString() : null;
+                    JsonArray arr = new JsonArray();
+                    for (lingfeng.bbsnext.eval.EvalAsset a : lingfeng.bbsnext.eval.EvalAsset.list(kind))
+                    {
+                        JsonObject o = a.toJson();
+                        /* 列表只给摘要，源码/图不塞进状态，避免每次 renderAll 传大对象。 */
+                        o.addProperty("code", "");
+                        o.remove("graph");
+                        arr.add(o);
+                    }
+                    JsonObject out = resultOf(true, "ok");
+                    out.add("assets", arr);
+                    return out;
+                }
+                case "evalRead":
+                {
+                    String id = req.has("id") ? req.get("id").getAsString() : "";
+                    lingfeng.bbsnext.eval.EvalAsset a = lingfeng.bbsnext.eval.EvalAsset.find(id);
+                    if (a == null) return resultOf(false, "资产不存在: " + id);
+                    JsonObject out = resultOf(true, "ok");
+                    out.add("asset", a.toJson());
+                    return out;
+                }
+                case "evalSave":
+                {
+                    if (!req.has("asset") || !req.get("asset").isJsonObject())
+                    {
+                        return resultOf(false, "缺少 asset 对象");
+                    }
+                    lingfeng.bbsnext.eval.EvalAsset a = lingfeng.bbsnext.eval.EvalAsset.fromJson(req.getAsJsonObject("asset"));
+                    lingfeng.bbsnext.eval.EvalAsset.save(a);
+                    return resultOf(true, "已保存 .eval：" + a.name);
+                }
+                case "evalDelete":
+                {
+                    String id = req.has("id") ? req.get("id").getAsString() : "";
+                    return resultOf(lingfeng.bbsnext.eval.EvalAsset.delete(id), "已删除 .eval：" + id);
+                }
+                case "evalEval":
+                {
+                    /* 即时求值：把脚本+上下文跑一帧，返回 FrameState（曲线预览/状态检查器用）。 */
+                    String code = req.has("code") ? req.get("code").getAsString() : "";
+                    int tick = req.has("tick") ? req.get("tick").getAsInt() : 0;
+                    int duration = req.has("duration") ? req.get("duration").getAsInt() : 120;
+                    String assetHash = req.has("assetHash") ? req.get("assetHash").getAsString() : "";
+                    lingfeng.bbsnext.eval.EvalContext ctx = new lingfeng.bbsnext.eval.EvalContext(tick, tick, duration);
+                    ctx.assetHash = assetHash;
+                    lingfeng.bbsnext.eval.PartialState part = lingfeng.bbsnext.eval.EvalScriptRuntime.eval(code, ctx);
+                    lingfeng.bbsnext.eval.FrameState frame = new lingfeng.bbsnext.eval.FrameState(tick);
+                    part.mergeInto(frame);
+                    JsonObject out = resultOf(true, "ok");
+                    out.add("frame", frame.toJson());
+                    return out;
+                }
+                default:
+                    return resultOf(false, "未知 eval 操作: " + action);
+            }
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] evalAction failed: " + action, t);
+            return resultOf(false, "eval 操作失败: " + t.getMessage());
+        }
+    }
+
+    /**
+     * 从当前 Film 在指定 tick 构造真实 FrameState —— 控制台读帧状态用它，
+     * 保证 ctx.actor / stateInspect 看到的是工程里的真数据，不是空壳。
+     */
+    private static lingfeng.bbsnext.eval.FrameState consoleFrameState(UIFilmPanel panel, int tick)
+    {
+        lingfeng.bbsnext.eval.FrameState frame = new lingfeng.bbsnext.eval.FrameState(tick);
+        Film film = panel == null ? null : panel.getData();
+        if (film == null) return frame;
+
+        int ri = 0;
+        for (Replay r : film.replays.getList())
+        {
+            String id = String.valueOf(ri++);
+            lingfeng.bbsnext.eval.FrameState.ActorFrame af = frame.actor(id);
+            if (!r.keyframes.x.isEmpty())
+            {
+                af.x = r.keyframes.x.interpolate(tick, 0D).floatValue();
+                af.y = r.keyframes.y.interpolate(tick, 0D).floatValue();
+                af.z = r.keyframes.z.interpolate(tick, 0D).floatValue();
+                af.yaw = r.keyframes.yaw.interpolate(tick, 0D).floatValue();
+                af.pitch = r.keyframes.pitch.interpolate(tick, 0D).floatValue();
+            }
+            af.visible = r.enabled.get();
+            af.masked = r.masked.get();
+            af.actionName = r.getName();
+        }
+        Scene scene = SceneManager.get() == null ? null : SceneManager.get().getCurrent();
+        if (scene != null)
+        {
+            Scene.LightSettings ls = scene.lightAt(tick);
+            if (ls != null)
+            {
+                frame.scene.light = ls.sun;
+                frame.scene.amb = ls.amb;
+                frame.scene.fog = ls.fog;
+                frame.scene.time = ls.time;
+                frame.scene.fogOn = ls.fogOn;
+                frame.scene.shadow = ls.shadow;
+                frame.scene.tone = ls.tone;
+                frame.scene.bloom = ls.bloom;
+            }
+        }
+        return frame;
+    }
+
+    /** 动画控制台二级分派：即时求值 / 存为 .eval 函数 / 列出函数库。 */
+    private static JsonObject consoleAction(UIFilmPanel panel, String action, JsonObject req)
+    {
+        try
+        {
+            switch (action)
+            {
+                case "consoleEval":
+                {
+                    String code = req.has("code") ? req.get("code").getAsString() : "";
+                    int tick = req.has("tick") ? req.get("tick").getAsInt() : 0;
+                    int duration = req.has("duration") ? req.get("duration").getAsInt()
+                        : (panel != null && panel.getData() != null ? panel.getData().camera.calculateDuration() : 120);
+                    int ri = editorReplayIndex();
+                    String replayId = req.has("replayId") ? req.get("replayId").getAsString()
+                        : (ri >= 0 ? String.valueOf(ri) : "0");
+
+                    final lingfeng.bbsnext.eval.FrameState frame = consoleFrameState(panel, tick);
+                    lingfeng.bbsnext.eval.EvalContext ctx = new lingfeng.bbsnext.eval.EvalContext(tick, tick, duration);
+                    ctx.replayId = replayId;
+                    ctx.state = frame;
+                    if (frame.actors.containsKey(replayId) && frame.actors.get(replayId).props != null)
+                    {
+                        for (java.util.Map.Entry<String, Float> e : frame.actors.get(replayId).props.entrySet())
+                        {
+                            ctx.params.put(e.getKey(), e.getValue());
+                        }
+                    }
+
+                    final String finalCode = code;
+                    final int finalDuration = duration;
+                    lingfeng.bbsnext.eval.EvalScriptRuntime.ConsoleHooks hooks =
+                        new lingfeng.bbsnext.eval.EvalScriptRuntime.ConsoleHooks()
+                    {
+                        @Override
+                        public Object fn(String id, Object args)
+                        {
+                            lingfeng.bbsnext.eval.EvalAsset a = lingfeng.bbsnext.eval.EvalAsset.find(id);
+                            if (a == null) return null;
+                            if (args instanceof com.google.gson.JsonObject jo)
+                            {
+                                jo.entrySet().forEach(e ->
+                                {
+                                    if (e.getValue().isJsonPrimitive() && e.getValue().getAsJsonPrimitive().isNumber())
+                                    {
+                                        ctx.params.put(e.getKey(), e.getValue().getAsFloat());
+                                    }
+                                });
+                            }
+                            return lingfeng.bbsnext.eval.EvalScriptRuntime.callFunction(id, a.code, ctx);
+                        }
+
+                        @Override
+                        public Object component(String id, Object args)
+                        {
+                            lingfeng.bbsnext.eval.EvalAsset a = lingfeng.bbsnext.eval.EvalAsset.find(id);
+                            if (a == null || a.code == null || a.code.isBlank()) return null;
+                            return lingfeng.bbsnext.eval.EvalScriptRuntime.eval(a.code, ctx);
+                        }
+
+                        @Override
+                        public Object graph(String id)
+                        {
+                            lingfeng.bbsnext.eval.EvalAsset a = lingfeng.bbsnext.eval.EvalAsset.find(id);
+                            if (a == null) return null;
+                            return a.graph == null ? "{}" : a.graph.toString();
+                        }
+
+                        @Override
+                        public Object evalAt(int t)
+                        {
+                            lingfeng.bbsnext.eval.EvalContext sub = new lingfeng.bbsnext.eval.EvalContext(t, t, finalDuration);
+                            sub.replayId = replayId;
+                            sub.state = frame;
+                            lingfeng.bbsnext.eval.PartialState p = lingfeng.bbsnext.eval.EvalScriptRuntime.eval(finalCode, sub);
+                            return p.actor.y;
+                        }
+
+                        @Override
+                        public Object stateInspect(int t)
+                        {
+                            return consoleFrameState(panel, t).toJson().toString();
+                        }
+                    };
+
+                    lingfeng.bbsnext.eval.ConsoleResult res =
+                        lingfeng.bbsnext.eval.EvalScriptRuntime.evalDetailed(code, ctx, hooks);
+                    JsonObject out = res.toJson();
+                    out.addProperty("ok", res.ok());
+
+                    /* 同一帧再过一遍五步求值管线：控制台是 EvaluationPipeline 的真实调用方。
+                     * 单候选 + 当前 tick 区间，结果与上面的直接求值可交叉验证确定性。 */
+                    try
+                    {
+                        final lingfeng.bbsnext.eval.Evaluator scriptEval =
+                            new lingfeng.bbsnext.eval.Evaluator()
+                            {
+                                @Override
+                                public lingfeng.bbsnext.eval.PartialState evaluate(
+                                    lingfeng.bbsnext.eval.EvalContext c)
+                                {
+                                    return lingfeng.bbsnext.eval.EvalScriptRuntime.eval(finalCode, c);
+                                }
+
+                                @Override
+                                public String id()
+                                {
+                                    return "console:" + finalCode.hashCode();
+                                }
+                            };
+                        lingfeng.bbsnext.eval.EvaluationPipeline.Candidate cand =
+                            new lingfeng.bbsnext.eval.EvaluationPipeline.Candidate(scriptEval, 0, 0);
+                        cand.startTick = tick;
+                        cand.endTick = tick;
+                        cand.params.putAll(ctx.params);
+                        lingfeng.bbsnext.eval.FrameState piped =
+                            lingfeng.bbsnext.eval.EvaluationPipeline.evaluate(
+                                tick, finalDuration, java.util.Collections.singletonList(cand));
+                        out.add("pipelineFrame", piped.toJson());
+                    }
+                    catch (Throwable pipeError)
+                    {
+                        BBSMod.LOGGER.warn("[EditorBridge] console pipeline pass failed: "
+                            + pipeError.getMessage());
+                    }
+                    return out;
+                }
+                case "consoleSave":
+                {
+                    String name = req.has("name") && req.get("name").getAsString().length() > 0
+                        ? req.get("name").getAsString() : "console_fn";
+                    String code = req.has("code") ? req.get("code").getAsString() : "";
+                    if (code.isBlank()) return resultOf(false, "代码为空，未保存");
+                    lingfeng.bbsnext.eval.EvalAsset a = new lingfeng.bbsnext.eval.EvalAsset();
+                    a.kind = lingfeng.bbsnext.eval.EvalAsset.KIND_FUNC;
+                    a.name = name;
+                    a.id = "fn_" + name.replaceAll("[^A-Za-z0-9_\\-]", "_");
+                    a.code = code;
+                    /* 作者身份等社区身份层（批次二 §8）落地后改为签名身份，当前留空。 */
+                    a.author = "";
+                    lingfeng.bbsnext.eval.EvalAsset.save(a);
+                    return resultOf(true, "已保存函数：" + name);
+                }
+                case "consoleList":
+                {
+                    JsonArray arr = new JsonArray();
+                    for (lingfeng.bbsnext.eval.EvalAsset a :
+                        lingfeng.bbsnext.eval.EvalAsset.list(lingfeng.bbsnext.eval.EvalAsset.KIND_FUNC))
+                    {
+                        JsonObject o = new JsonObject();
+                        o.addProperty("id", a.id);
+                        o.addProperty("name", a.name);
+                        o.addProperty("desc", a.desc);
+                        arr.add(o);
+                    }
+                    JsonObject out = resultOf(true, "ok");
+                    out.add("functions", arr);
+                    return out;
+                }
+                default:
+                    return resultOf(false, "未知控制台操作: " + action);
+            }
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] consoleAction failed: " + action, t);
+            return resultOf(false, "控制台操作失败: " + t.getMessage());
+        }
+    }
+
+    /**
+     * 定位动作组：优先用 groupId（clip id），否则用当前选中角色的 selected 索引。
+     * 找不到返回 null，调用方按"未选中动作组"处理，不抛。
+     */
+    private static lingfeng.bbsnext.film.replays.ActionGroup findActionGroup(UIFilmPanel panel, JsonObject req)
+    {
+        Film film = panel == null ? null : panel.getData();
+        if (film == null) return null;
+        int ri = editorReplayIndex();
+        if (ri < 0 || ri >= film.replays.getList().size()) return null;
+        Replay replay = film.replays.getList().get(ri);
+        String groupId = req.has("groupId") ? req.get("groupId").getAsString() : null;
+        for (Clip c : replay.actions.get())
+        {
+            if (c instanceof lingfeng.bbsnext.film.replays.ActionGroup g)
+            {
+                if (groupId != null ? groupId.equals(c.id.get()) : true) return g;
+            }
+        }
+        return null;
+    }
+
+    /** 动作组状态机二级分派：转出规则 / 条件 / 变量 / 单帧求值。 */
+    private static JsonObject agAction(UIFilmPanel panel, String action, JsonObject req)
+    {
+        try
+        {
+            lingfeng.bbsnext.film.replays.ActionGroup group = findActionGroup(panel, req);
+            if (group == null) return resultOf(false, "当前角色没有动作组");
+
+            boolean smOnly = "agEvaluate".equals(action);
+            lingfeng.bbsnext.film.replays.StateMachineDef def =
+                lingfeng.bbsnext.film.replays.StateMachineDef.fromJson(group.stateMachineJson.get());
+
+            if (smOnly)
+            {
+                int tick = req.has("tick") ? req.get("tick").getAsInt() : 0;
+                java.util.Map<String, Float> prev = new java.util.LinkedHashMap<>();
+                if (req.has("prev") && req.get("prev").isJsonObject())
+                {
+                    for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : req.getAsJsonObject("prev").entrySet())
+                    {
+                        if (e.getValue().isJsonPrimitive() && e.getValue().getAsJsonPrimitive().isNumber())
+                            prev.put(e.getKey(), e.getValue().getAsFloat());
+                    }
+                }
+                java.util.Map<String, Float> params = new java.util.LinkedHashMap<>();
+                if (req.has("params") && req.get("params").isJsonObject())
+                {
+                    for (java.util.Map.Entry<String, com.google.gson.JsonElement> e : req.getAsJsonObject("params").entrySet())
+                    {
+                        if (e.getValue().isJsonPrimitive() && e.getValue().getAsJsonPrimitive().isNumber())
+                            params.put(e.getKey(), e.getValue().getAsFloat());
+                    }
+                }
+                lingfeng.bbsnext.film.replays.StateMachineRuntime.Result r =
+                    lingfeng.bbsnext.film.replays.StateMachineRuntime.evaluate(def, tick, prev, params, null);
+                JsonObject out = resultOf(true, "ok");
+                out.addProperty("activeClipId", r.activeClipId);
+                out.addProperty("blend", r.blend);
+                JsonObject vars = new JsonObject();
+                for (java.util.Map.Entry<String, Float> e : r.vars.entrySet()) vars.addProperty(e.getKey(), e.getValue());
+                out.add("vars", vars);
+                return out;
+            }
+
+            String clipId = req.has("clipId") ? req.get("clipId").getAsString() : "";
+            lingfeng.bbsnext.film.replays.StateMachineDef.State st = def.find(clipId);
+            if (st == null)
+            {
+                st = new lingfeng.bbsnext.film.replays.StateMachineDef.State();
+                st.clipId = clipId;
+                st.name = clipId;
+                def.states.add(st);
+            }
+
+            switch (action)
+            {
+                case "agSetTransition":
+                {
+                    String to = req.has("to") ? req.get("to").getAsString() : "";
+                    String when = req.has("when") ? req.get("when").getAsString() : "";
+                    float blend = req.has("blend") ? req.get("blend").getAsFloat() : 1F;
+                    lingfeng.bbsnext.film.replays.StateMachineDef.Transition t =
+                        new lingfeng.bbsnext.film.replays.StateMachineDef.Transition();
+                    t.to = to; t.when = when; t.blend = Math.max(0F, Math.min(1F, blend));
+                    st.transitionOut.add(t);
+                    break;
+                }
+                case "agSetCondition":
+                {
+                    String kind = req.has("kind") ? req.get("kind").getAsString() : "entry";
+                    String code = req.has("code") ? req.get("code").getAsString() : "";
+                    if ("exit".equals(kind)) st.exitConditions = code; else st.entryConditions = code;
+                    break;
+                }
+                case "agSetVar":
+                {
+                    String key = req.has("key") ? req.get("key").getAsString() : "";
+                    float value = req.has("value") ? req.get("value").getAsFloat() : 0F;
+                    if (!key.isBlank()) st.vars.put(key, value);
+                    break;
+                }
+                default:
+                    return resultOf(false, "未知状态机操作: " + action);
+            }
+
+            /* ValueString.set 直接改内存模型；落盘沿用编辑器既有的 save 链路，
+               这里不额外写盘，避免绕过 dirty 标记。 */
+            group.stateMachineJson.set(def.toJson().toString());
+            refreshHtml();
+            return resultOf(true, "已更新状态机");
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] agAction failed: " + action, t);
+            return resultOf(false, "状态机操作失败: " + t.getMessage());
+        }
+    }
+
+    /** 把工作台模型套到当前模型角色上；非模型角色不强行换 Form 类型。 */
+    private static JsonObject studioApply(UIFilmPanel panel, String id, int ri)
+    {
+        Film film = panel == null ? null : panel.getData();
+        String modelId = "custom/" + id;
+
+        if (film == null) return resultOf(false, "没有打开的序列");
+
+        List<Replay> replays = film.replays.getList();
+        if (replays.isEmpty()) return resultOf(false, "当前没有角色");
+        final int target = (ri < 0 || ri >= replays.size()) ? 0 : ri;
+        if (!(replays.get(target).form.get() instanceof ModelForm))
+        {
+            return resultOf(false, "当前角色不是模型类型，请新建「模型」角色后再套用");
+        }
+
+        BaseValue.edit(film, f ->
+        {
+            ModelForm mf = (ModelForm) f.replays.getList().get(target).form.get();
+            mf.model.set(modelId);
+        });
+        refreshHtml();
+        pushWebglModels(panel);
+        return resultOf(true, "已套用模型 " + modelId);
+    }
+
+    /**
+     * 模块工作台 action。模块自描述自己的可调参数（values），编辑器据此生成面板；
+     * 玩家鼠标调整后写回 config.module.<id>.<key>，模块脚本通过 bbs.getModuleValue 读取。
+     */
+    private static JsonObject moduleAction(UIFilmPanel panel, String action, JsonObject req)
+    {
+        try
+        {
+            switch (action)
+            {
+                case "moduleList":
+                {
+                    JsonObject out = resultOf(true, "ok");
+                    com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+                    for (lingfeng.bbsnext.actors.ModuleDefinition def : ModuleRegistry.getAll())
+                    {
+                        JsonObject o = new JsonObject();
+                        o.addProperty("id", def.id);
+                        o.addProperty("name", def.name);
+                        o.addProperty("author", def.author);
+                        o.addProperty("values", def.values.size());
+                        arr.add(o);
+                    }
+                    out.add("modules", arr);
+                    return out;
+                }
+                case "moduleRead":
+                {
+                    String id = req.has("id") ? req.get("id").getAsString() : "";
+                    lingfeng.bbsnext.actors.ModuleDefinition def = ModuleRegistry.find(id);
+                    if (def == null) return resultOf(false, "模块不存在: " + id);
+                    JsonObject out = resultOf(true, "ok");
+                    out.add("module", com.google.gson.JsonParser.parseString(def.toJson().toString()).getAsJsonObject());
+                    return out;
+                }
+                case "moduleSave":
+                {
+                    JsonObject raw = req.getAsJsonObject("module");
+                    lingfeng.bbsnext.actors.ModuleDefinition def =
+                        lingfeng.bbsnext.actors.ModuleDefinition.fromJson(raw);
+                    ModuleRegistry.save(def);
+                    ModuleRegistry.registerSpecs();
+                    pushProperties();
+                    return resultOf(true, "已保存模块 " + def.name + "，参数已进检视面板");
+                }
+                case "moduleDelete":
+                {
+                    String id = req.has("id") ? req.get("id").getAsString() : "";
+                    ModuleRegistry.remove(id);
+                    ModuleRegistry.registerSpecs();
+                    pushProperties();
+                    return resultOf(true, "已删除模块");
+                }
+                case "moduleAttach":
+                case "moduleDetach":
+                {
+                    String actorId = req.has("actorId") ? req.get("actorId").getAsString() : "";
+                    String moduleId = req.has("moduleId") ? req.get("moduleId").getAsString() : "";
+                    ActorDefinition def = ActorLibrary.find(actorId);
+                    if (def == null) return resultOf(false, "角色不存在: " + actorId);
+                    if ("moduleAttach".equals(action))
+                    {
+                        if (!def.modules.contains(moduleId)) def.modules.add(moduleId);
+                        ModuleRegistry.resolveInto(def);
+                    }
+                    else
+                    {
+                        def.modules.remove(moduleId);
+                        def.config.getMap("module").remove(moduleId);
+                    }
+                    ActorLibrary.save(def);
+                    refreshHtml();
+                    return resultOf(true, "moduleAttach".equals(action) ? "已挂载模块" : "已卸载模块");
+                }
+                default:
+                    return resultOf(false, "未知模块操作: " + action);
+            }
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[EditorBridge] moduleAction failed: " + action, t);
+            return resultOf(false, "模块操作失败: " + t.getMessage());
+        }
+    }
+
+    /** 把当前属性注册表推给页面重渲染检视面板。 */
+    private static void pushProperties()
+    {
+        MCEFUI.injectScript("window.bbsGlSetProperties && window.bbsGlSetProperties(" + PropertyRegistry.toJson() + ");");
+    }
+
+    /**
+     * 录制转动作：把角色轨道里已记录的行走轨迹（x/y/z/yaw 关键帧）抽成
+     * RecordedPathActionClip，放进同一条角色轨的动作列表，落点由 tick 指定。
+     * 轨迹数据内嵌进 clip，随作品存档，可被 QuickKit 捕获成可复用流程。
+     */
+    private static JsonObject recordToAction(UIFilmPanel panel, int ri, int tick)
+    {
+        Film film = panel == null ? null : panel.getData();
+
+        if (film == null) return resultOf(false, "没有打开的序列");
+
+        java.util.List<Replay> replays = film.replays.getList();
+        if (replays.isEmpty()) return resultOf(false, "当前没有角色");
+
+        final int target = (ri < 0 || ri >= replays.size()) ? editorReplayIndex() : ri;
+        if (target < 0 || target >= replays.size()) return resultOf(false, "没有选中角色");
+
+        Replay replay = replays.get(target);
+        ReplayKeyframes kf = replay.keyframes;
+
+        if (kf.x.isEmpty() && kf.y.isEmpty() && kf.z.isEmpty())
+        {
+            return resultOf(false, "该角色还没有录制轨迹，请先在角色轨道上记录位置关键帧");
+        }
+
+        final int[] duration = {0};
+        BaseValue.edit(film, f ->
+        {
+            Replay r = f.replays.getList().get(target);
+            RecordedPathActionClip clip = new RecordedPathActionClip();
+            clip.copyFrom(r.keyframes);
+            int d = Math.max(1, clip.pathDuration());
+            duration[0] = d;
+            clip.title.set("录制轨迹");
+            clip.tick.set(Math.max(0, tick));
+            clip.duration.set(Math.max(1, d));
+            clip.layer.set(r.actions.findFreeLayer(clip));
+            r.actions.addClip(clip);
+        });
+        refreshHtml();
+
+        JsonObject out = resultOf(true, "已把录制轨迹转成动作片段（" + duration[0] + " 帧）");
+        out.addProperty("duration", duration[0]);
+        out.addProperty("ri", target);
+        return out;
+    }
+
+    /** 把当前角色录下来的位置轨迹写进选中的轨迹动作关键点，并把类型切到 keys。
+     *  这样"轨迹可以用录制拿到"落在真实数据上，写入后可继续用检查器微调。 */
+    private static void aeRecordToPath(UIFilmPanel panel, int ai)
+    {
+        Film film = panel == null ? null : panel.getData();
+        if (film == null)
+        {
+            MCEFUI.injectScript("toast('没有打开的序列', true)");
+            return;
+        }
+
+        final int ri = editorReplayIndex();
+        final int idx = ai;
+        java.util.List<Replay> replays = film.replays.getList();
+
+        if (ri < 0 || ri >= replays.size() || idx < 0 || idx >= replays.get(ri).actions.get().size())
+        {
+            MCEFUI.injectScript("toast('请先选中角色轨道里的轨迹动作', true)");
+            return;
+        }
+
+        Clip clip = replays.get(ri).actions.get(idx);
+        if (!(clip instanceof PathActionClip))
+        {
+            MCEFUI.injectScript("toast('选中的不是轨迹动作', true)");
+            return;
+        }
+
+        ReplayKeyframes kf = replays.get(ri).keyframes;
+        if (kf.x.isEmpty() && kf.y.isEmpty() && kf.z.isEmpty())
+        {
+            MCEFUI.injectScript("toast('该角色还没有录制轨迹，请先记录位置关键帧', true)");
+            return;
+        }
+
+        java.util.TreeSet<Integer> ticks = new java.util.TreeSet<>();
+        for (lingfeng.bbsnext.utils.keyframes.KeyframeChannel<Double> ch : java.util.Arrays.asList(kf.x, kf.y, kf.z, kf.yaw))
+        {
+            for (lingfeng.bbsnext.utils.keyframes.Keyframe<Double> key : ch.getKeyframes())
+            {
+                ticks.add((int) Math.round(key.getTick()));
+            }
+        }
+
+        com.google.gson.JsonArray keys = new com.google.gson.JsonArray();
+        for (int t : ticks)
+        {
+            com.google.gson.JsonObject k = new com.google.gson.JsonObject();
+            k.addProperty("tick", t);
+            k.addProperty("x", kf.x.interpolate(t));
+            k.addProperty("y", kf.y.interpolate(t));
+            k.addProperty("z", kf.z.interpolate(t));
+            k.addProperty("yaw", kf.yaw.interpolate(t));
+            keys.add(k);
+        }
+
+        final com.google.gson.JsonArray recorded = keys;
+        final int count = ticks.size();
+        final int maxTick = ticks.isEmpty() ? 20 : ticks.last();
+
+        BaseValue.edit(film, f ->
+        {
+            PathActionClip path = (PathActionClip) f.replays.getList().get(ri).actions.get(idx);
+            path.keysJson.set(recorded.toString());
+            path.pathType.set("keys");
+            path.duration.set(Math.max(1, maxTick));
+        });
+        refreshHtml();
+        MCEFUI.injectScript("toast('已把录制轨迹写入动作（" + count + " 个关键点），可继续微调', false)");
+    }
+
+    /**
+     * 快速创作包 action：CRUD + 应用 + 录制片段捕获 + 代码组件关键帧写入。
+     *
+     * <p>「应用」两种模式：append = 按顺序铺步；replace = 先清掉目标角色轨上的动作，
+     * 再整套铺入（用户说的"角色片段直接由通用流程代替"）。</p>
+     *
+     * <p>「捕获」把当前角色轨上的动作片段整体抽成一条可复用流程，id 用库里的绝对 id；
+     * 捕获后立刻落盘，这就是"快速录制转通用动作自定义流程"。</p>
+     */
+    private static JsonObject quickKitAction(UIFilmPanel panel, EditorBridge bridge, String action, JsonObject req)
+    {
+        JsonObject res = new JsonObject();
+        try
+        {
+            switch (action)
+            {
+                case "quickKitList":
+                {
+                    String kind = req.has("kind") && !req.get("kind").isJsonNull() ? req.get("kind").getAsString() : null;
+                    java.util.List<lingfeng.bbsnext.quickkit.QuickKit> list = lingfeng.bbsnext.quickkit.QuickKit.list(kind);
+                    com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+                    for (lingfeng.bbsnext.quickkit.QuickKit kit : list)
+                    {
+                        com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+                        o.addProperty("id", kit.id);
+                        o.addProperty("kind", kit.kind);
+                        o.addProperty("name", kit.name);
+                        o.addProperty("desc", kit.desc);
+                        o.addProperty("steps", kit.steps.size());
+                        arr.add(o);
+                    }
+                    res.addProperty("ok", true);
+                    res.add("list", arr);
+                    break;
+                }
+                case "quickKitRead":
+                {
+                    lingfeng.bbsnext.quickkit.QuickKit kit = lingfeng.bbsnext.quickkit.QuickKit.find(str(req, "id"));
+                    if (kit == null) { res.addProperty("ok", false); res.addProperty("error", "未找到该创作包"); }
+                    else
+                    {
+                        res.addProperty("ok", true);
+                        res.add("kit", GSON.toJsonTree(kit.toJson()));
+                    }
+                    break;
+                }
+                case "quickKitSave":
+                {
+                    if (!req.has("kit") || req.get("kit").isJsonNull())
+                    {
+                        res.addProperty("ok", false); res.addProperty("error", "内容缺失");
+                        break;
+                    }
+                    lingfeng.bbsnext.quickkit.QuickKit kit = lingfeng.bbsnext.quickkit.QuickKit.fromJson(
+                        req.get("kit").getAsJsonObject());
+                    kit.ensureId();
+                    lingfeng.bbsnext.quickkit.QuickKit.save(kit);
+                    res.addProperty("ok", true);
+                    res.addProperty("id", kit.id);
+                    break;
+                }
+                case "quickKitDelete":
+                {
+                    res.addProperty("ok", lingfeng.bbsnext.quickkit.QuickKit.delete(str(req, "id")));
+                    break;
+                }
+                case "quickKitCapture":
+                {
+                    /* 录制片段 → 通用动作流程：抽当前角色轨所有 ActionClip 的库 id + tick。 */
+                    Film film = panel == null ? null : panel.getData();
+                    int ri = editorReplayIndex();
+                    if (film == null || ri < 0 || ri >= film.replays.getList().size())
+                    {
+                        res.addProperty("ok", false); res.addProperty("error", "请先选择角色");
+                        break;
+                    }
+                    Replay replay = film.replays.getList().get(ri);
+                    lingfeng.bbsnext.quickkit.QuickKit kit = new lingfeng.bbsnext.quickkit.QuickKit();
+                    boolean asSeq = req.has("asSeq") && req.get("asSeq").getAsBoolean();
+                    kit.kind = asSeq ? lingfeng.bbsnext.quickkit.QuickKit.KIND_SEQ
+                        : lingfeng.bbsnext.quickkit.QuickKit.KIND_FLOW;
+                    kit.name = str(req, "name");
+                    if (kit.name.isEmpty()) kit.name = replay.getName() + (asSeq ? " · 动作序列" : " · 通用流程");
+                    kit.desc = "从角色片段捕获：" + replay.getName();
+                    kit.author = str(req, "author");
+                    int end = 0;
+                    for (Clip c : replay.actions.get())
+                    {
+                        if (!(c instanceof ActionClip ac)) continue;
+                        lingfeng.bbsnext.quickkit.QuickKit.Step s = new lingfeng.bbsnext.quickkit.QuickKit.Step();
+                        s.type = "action";
+                        s.id = ac.id.get();
+                        if (s.id == null || s.id.isEmpty()) s.id = ac.getClass().getSimpleName();
+                        s.tick = Math.max(0, ac.tick.get());
+                        s.slot = ri;
+                        kit.steps.add(s);
+                        end = Math.max(end, ac.tick.get() + ac.duration.get());
+                    }
+                    kit.duration = Math.max(1, end);
+                    if (kit.steps.isEmpty())
+                    {
+                        res.addProperty("ok", false); res.addProperty("error", "角色轨上没有可捕获的动作片段");
+                        break;
+                    }
+                    kit.ensureId();
+                    lingfeng.bbsnext.quickkit.QuickKit.save(kit);
+                    res.addProperty("ok", true);
+                    res.addProperty("id", kit.id);
+                    res.addProperty("steps", kit.steps.size());
+                    break;
+                }
+                case "quickKitApply":
+                {
+                    lingfeng.bbsnext.quickkit.QuickKit kit = lingfeng.bbsnext.quickkit.QuickKit.find(str(req, "id"));
+                    if (kit == null) { res.addProperty("ok", false); res.addProperty("error", "未找到该创作包"); break; }
+
+                    /* 环境调节组件：把整组光照快照写成场景属性轨上的一帧。
+                       走 Scene.ensurePropTracks + LightSettings，不另造存储域。 */
+                    if (lingfeng.bbsnext.quickkit.QuickKit.KIND_ENV.equals(kit.kind))
+                    {
+                        SceneManager sm = SceneManager.get();
+                        Scene sc = sm == null ? null : sm.getCurrent();
+                        if (sc == null) { res.addProperty("ok", false); res.addProperty("error", "没有打开的场景"); break; }
+                        int at = req.has("tick") && !req.get("tick").isJsonNull() ? Math.max(0, req.get("tick").getAsInt()) : 0;
+                        Scene.LightSettings ls = new Scene.LightSettings();
+                        lingfeng.bbsnext.quickkit.QuickKit.Env e = kit.env == null
+                            ? new lingfeng.bbsnext.quickkit.QuickKit.Env() : kit.env;
+                        ls.time = e.time; ls.sun = e.sun; ls.amb = e.amb; ls.fog = e.fog;
+                        ls.fogOn = e.fogOn; ls.shadow = e.shadow; ls.tone = e.tone; ls.bloom = e.bloom;
+                        ls.pack = e.pack == null ? "vanilla" : e.pack;
+                        sc.ensurePropTracks();
+                        Scene.PropTrack pt = sc.propTrack(0);
+                        if (pt != null)
+                        {
+                            Scene.LightKeyframe key = null;
+                            for (Scene.LightKeyframe k : pt.keys)
+                            {
+                                if (k.tick == at) { key = k; break; }
+                            }
+                            if (key == null)
+                            {
+                                key = new Scene.LightKeyframe();
+                                key.tick = at;
+                                pt.keys.add(key);
+                            }
+                            key.light = ls;
+                            key.easing = "linear";
+                        }
+                        sc.light = ls;
+                        sm.saveIndex();
+                        refreshHtml();
+                        res.addProperty("ok", true);
+                        res.addProperty("env", true);
+                        break;
+                    }
+
+                    Film film = panel == null ? null : panel.getData();
+                    if (film == null) { res.addProperty("ok", false); res.addProperty("error", "没有打开的作品"); break; }
+                    boolean replace = req.has("replace") && req.get("replace").getAsBoolean();
+                    int base = req.has("tick") && !req.get("tick").isJsonNull() ? Math.max(0, req.get("tick").getAsInt()) : 0;
+
+                    /* resolve target replay: explicit id > index > selected */
+                    int ri = editorReplayIndex();
+                    if (req.has("replayId") && !req.get("replayId").isJsonNull())
+                    {
+                        String rid = req.get("replayId").getAsString();
+                        List<Replay> replays = film.replays.getList();
+                        for (int i = 0; i < replays.size(); i++)
+                        {
+                            if (rid.equals(replays.get(i).getId())) { ri = i; break; }
+                        }
+                    }
+                    else if (req.has("replayIndex") && !req.get("replayIndex").isJsonNull())
+                    {
+                        int idx = req.get("replayIndex").getAsInt();
+                        if (idx >= 0 && idx < film.replays.getList().size()) ri = idx;
+                    }
+                    if (ri < 0 || ri >= film.replays.getList().size())
+                    {
+                        res.addProperty("ok", false); res.addProperty("error", "请先选择角色");
+                        break;
+                    }
+
+                    final int target = ri;
+                    int applied = 0;
+                    for (lingfeng.bbsnext.quickkit.QuickKit.Step s : kit.steps)
+                    {
+                        if ("action".equals(s.type))
+                        {
+                            ActionClip src = ActionGroupLibrary.findAction(s.id);
+                            if (src == null) continue;
+                            final int at = base + Math.max(0, s.tick);
+                            BaseValue.edit(film, f ->
+                            {
+                                Replay r = f.replays.getList().get(target);
+                                ActionClip copy = (ActionClip) src.copy();
+                                copy.tick.set(at);
+                                copy.layer.set(r.actions.findFreeLayer(copy));
+                                r.actions.addClip(copy);
+                            });
+                            applied++;
+                        }
+                        else if ("actor".equals(s.type))
+                        {
+                            addToCurrent(bridge, "character", s.id);
+                        }
+                        else if ("camera".equals(s.type))
+                        {
+                            addToCurrent(bridge, Backpack.TYPE_CAMERA, s.id);
+                        }
+                    }
+                    if (replace && applied > 0)
+                    {
+                        /* 替换语义：清掉目标轨此前所有动作，只留流程铺入的那批。 */
+                        BaseValue.edit(film, f ->
+                        {
+                            Replay r = f.replays.getList().get(target);
+                            List<Clip> keep = new ArrayList<>();
+                            for (Clip c : r.actions.get())
+                            {
+                                if (c instanceof ActionClip && c.tick.get() >= base) keep.add(c);
+                            }
+                            for (Clip c : new ArrayList<>(r.actions.get()))
+                            {
+                                if (!(c instanceof ActionClip && c.tick.get() >= base)) r.actions.remove(c);
+                            }
+                        });
+                    }
+                    refreshHtml();
+                    res.addProperty("ok", true);
+                    res.addProperty("applied", applied);
+                    break;
+                }
+                case "quickKitKeys":
+                {
+                    /* 代码控制组件：页面 JS 算出的关键帧批量写进 Scene.actorPropTracks。 */
+                    SceneManager sm = SceneManager.get();
+                    Scene sc = sm == null ? null : sm.getCurrent();
+                    if (sc == null) { res.addProperty("ok", false); res.addProperty("error", "没有打开的场景"); break; }
+                    if (!req.has("keys") || !req.get("keys").isJsonArray())
+                    {
+                        res.addProperty("ok", false); res.addProperty("error", "关键帧缺失");
+                        break;
+                    }
+                    int n = 0;
+                    for (com.google.gson.JsonElement e : req.getAsJsonArray("keys"))
+                    {
+                        if (!e.isJsonObject()) continue;
+                        com.google.gson.JsonObject k = e.getAsJsonObject();
+                        int ri = k.has("ri") ? k.get("ri").getAsInt() : -1;
+                        String key = k.has("key") ? k.get("key").getAsString() : "";
+                        if (ri < 0 || key.isEmpty()) continue;
+                        sc.setActorPropKeyframe(ri, key,
+                            k.has("tick") ? k.get("tick").getAsInt() : 0,
+                            k.has("value") ? k.get("value").getAsFloat() : 0F);
+                        n++;
+                    }
+                    sm.saveIndex();
+                    pushActorProps(sc);
+                    refreshHtml();
+                    res.addProperty("ok", true);
+                    res.addProperty("written", n);
+                    break;
+                }
+                default:
+                    res.addProperty("ok", false);
+                    res.addProperty("error", "未知 action: " + action);
+            }
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.error("[QuickKit] action failed: " + action, t);
+            res.addProperty("ok", false);
+            res.addProperty("error", String.valueOf(t.getMessage() == null ? t : t.getMessage()));
+        }
+        return res;
+    }
+
+    private static String str(JsonObject req, String key)
+    {
+        if (req == null || !req.has(key) || req.get(key).isJsonNull()) return "";
+        return req.get(key).getAsString();
     }
 
     /** Bind a library action group onto the current replay's action timeline
@@ -8713,6 +10740,11 @@ public class EditorBridge implements IHtmlBridge
         if (req.has("appliesTo") && !req.get("appliesTo").isJsonNull())
         {
             group.appliesTo.set(req.get("appliesTo").getAsString());
+        }
+
+        if (req.has("bindSpec") && !req.get("bindSpec").isJsonNull())
+        {
+            group.bindSpec.set(req.get("bindSpec").getAsString());
         }
 
         ActionGroupLibrary.addGroup(group);
@@ -9462,7 +11494,7 @@ public class EditorBridge implements IHtmlBridge
     }
 
     /** 新建一个 .bsa 角色定义 —— 一个角色一个文件，挂点表留在文件里由用户/插件继续声明。 */
-    private static void createActorDef(String name, String model)
+    private static void createActorDef(String name, String model, String author, String appearanceType)
     {
         ActorDefinition def = new ActorDefinition();
 
@@ -9470,6 +11502,11 @@ public class EditorBridge implements IHtmlBridge
             ? ("角色" + (ActorLibrary.getAll().size() + 1)) : name.trim();
         def.kind = ActorDefinition.KIND_BBSACTOR;
         def.model = model == null ? "" : model.trim();
+        def.author = author == null ? "" : author.trim();
+        if (ActorDefinition.APPEARANCE_FRAME.equals(appearanceType) || ActorDefinition.APPEARANCE_TEXTURED.equals(appearanceType))
+        {
+            def.appearanceType = appearanceType;
+        }
         def.ensureId();
 
         ActorLibrary.save(def);
@@ -10281,6 +12318,17 @@ public class EditorBridge implements IHtmlBridge
         LeashStore.removeForReplay(filmId, replayId);
         LeashBoneStore.removeForReplay(filmId, replayId);
 
+        /* 角色属性轨按 replay 下标绑定，删角色后必须重映射，否则别人的关键帧
+         * 会静默错位到相邻角色身上（ri 是数组下标，不是稳定 id）。 */
+        SceneManager sm = SceneManager.get();
+        Scene sc = sm == null ? null : sm.getCurrent();
+
+        if (sc != null)
+        {
+            sc.onReplayRemoved(removedIndex);
+            sm.saveIndex();
+        }
+
         SequenceManager seqMgr = SequenceManager.get();
 
         if (seqMgr != null)
@@ -10348,6 +12396,16 @@ public class EditorBridge implements IHtmlBridge
         }
 
         f.replays.postNotify();
+
+        /* 与 applyDeleteReplay 的 onReplayRemoved 对称：撤销删除时把 ri 复原。 */
+        SceneManager sm = SceneManager.get();
+        Scene sc = sm == null ? null : sm.getCurrent();
+
+        if (sc != null)
+        {
+            sc.onReplayRestored(insertAt);
+            sm.saveIndex();
+        }
 
         TrackOrderStore.set(filmId, orderBefore);
 
@@ -10777,6 +12835,8 @@ public class EditorBridge implements IHtmlBridge
         {
             TrackOrderStore.remove(filmId, replayId);
             TrackPropStore.clearMatteSource(filmId, replayId);
+            LeashStore.removeForReplay(filmId, replayId);
+            LeashBoneStore.removeForReplay(filmId, replayId);
             panel.save();
             applyUi(uiAfter);
             refreshHtml();

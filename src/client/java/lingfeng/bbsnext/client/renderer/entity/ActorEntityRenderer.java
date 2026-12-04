@@ -1,6 +1,5 @@
 package lingfeng.bbsnext.client.renderer.entity;
 
-import lingfeng.bbsnext.cubic.render.vanilla.ArmorRenderer;
 import lingfeng.bbsnext.entity.ActorEntity;
 import lingfeng.bbsnext.forms.FormUtilsClient;
 import lingfeng.bbsnext.forms.renderers.FormRenderType;
@@ -23,14 +22,11 @@ import org.joml.Matrix4f;
 
 public class ActorEntityRenderer extends EntityRenderer<ActorEntity, EntityRenderState>
 {
-    public static ArmorRenderer armorRenderer;
     private ActorEntity currentEntity;
 
     public ActorEntityRenderer(EntityRendererProvider.Context ctx)
     {
         super(ctx);
-
-        armorRenderer = new ArmorRenderer(ctx.getModelSet(), false);
 
         this.shadowRadius = 0.5F;
     }

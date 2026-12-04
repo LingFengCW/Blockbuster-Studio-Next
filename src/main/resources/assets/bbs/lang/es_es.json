@@ -24,7 +24,7 @@
     "bbs.ui.menubar.help.about": "Acerca de",
     "bbs.ui.menubar.title.default": "Blockbuster Studio",
     "bbs.ui.menubar.help.shortcuts.desc": "B abre el panel de morphing. Esc cierra cualquier panel. Pasa el cursor sobre un control para ver su información.",
-    "bbs.ui.menubar.help.about.desc": "Blockbuster Studio Next: un conjunto de herramientas de cinematografía y animación dentro de Minecraft.",
+    "bbs.ui.menubar.help.about.desc": "Rimeflow: un conjunto de herramientas de cinematografía y animación dentro de Minecraft.",
     "bbs.ui.menubar.saved": "Proyecto guardado",
     "block.bbs.model": "Bloque de modelos",
     "item.bbs.gun": "Pistola BBS",

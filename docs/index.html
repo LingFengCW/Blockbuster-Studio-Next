@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BBS-NEXT（泠瀑）· Minecraft 专业视频/动画制作工具</title>
+<title>泠瀑（Rimeflow）· Minecraft 专业视频/动画制作工具</title>
 <style>
 /* ============================================================
-   BBS-NEXT 宣传站 · 纯 HTML/CSS/JS · 无外部依赖
+   泠瀑宣传站 · 纯 HTML/CSS/JS · 无外部依赖
    风格：vanilla MC 暗色 DCC（与编辑器 editor_ui.html 一致）
    ============================================================ */
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -35,9 +35,8 @@ a:hover{text-decoration:underline;}
   backdrop-filter:blur(6px);border-bottom:1px solid var(--border);}
 .nav .wrap{display:flex;align-items:center;gap:14px;height:54px;}
 .brand{font-weight:800;letter-spacing:.5px;font-size:17px;display:flex;align-items:center;gap:8px;}
-.brand .logo{width:22px;height:22px;border-radius:5px;
-  background:linear-gradient(135deg,var(--accent),#7a5ac4);display:inline-block;
-  box-shadow:0 0 0 1px #000 inset;}
+.brand .logo{width:22px;height:22px;border-radius:5px;display:inline-block;overflow:hidden;}
+.brand .logo img{width:100%;height:100%;display:block;}
 .brand small{color:var(--text-faint);font-weight:500;font-size:12px;}
 .nav .links{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;}
 .nav .links a{color:var(--text-dim);padding:7px 12px;border-radius:6px;font-size:14px;}
@@ -193,7 +192,7 @@ footer a{color:var(--text-dim);}
 <!-- 导航 -->
 <nav class="nav">
   <div class="wrap">
-    <div class="brand"><span class="logo"></span>BBS-NEXT <small>泠瀑</small></div>
+    <div class="brand"><span class="logo"><img src="icon.svg" alt=""></span>泠瀑 <small>Rimeflow</small></div>
     <div class="links">
       <a href="#gallery">组件画廊</a>
       <a href="#start">快速上手</a>
@@ -207,7 +206,7 @@ footer a{color:var(--text-dim);}
 <!-- Hero -->
 <header class="hero">
   <div class="wrap">
-    <h1>BBS-NEXT（泠瀑）</h1>
+    <h1>泠瀑（Rimeflow）</h1>
     <p class="sub">Minecraft 26.2 专业视频 / 动画制作工具 · 在游戏内完成剪辑、运镜与渲染</p>
     <div class="tags">
       <span class="tag">时间轴剪辑</span>
@@ -248,7 +247,7 @@ footer a{color:var(--text-dim);}
     <div class="steps">
       <div class="step"><div class="num"></div><div>
         <h4>进入编辑器</h4>
-        <p>在游戏中打开 BBS-NEXT 编辑器——基于 MCEF / Chromium 的全屏 HTML 界面，覆盖在原生 Dashboard 之上。</p>
+        <p>在游戏中打开泠瀑编辑器——基于 MCEF / Chromium 的全屏 HTML 界面，覆盖在原生 Dashboard 之上。</p>
       </div></div>
       <div class="step"><div class="num"></div><div>
         <h4>资源库右键新建</h4>
@@ -260,7 +259,7 @@ footer a{color:var(--text-dim);}
       </div></div>
       <div class="step"><div class="num"></div><div>
         <h4>打关键帧（场景属性轨）</h4>
-        <p>时间轴<strong>第一行就是「场景属性」轨</strong>——点空白处即在该帧打一个关键帧，可调<strong>时间 / 太阳 / 环境光 / 雾 / 暗角 / 调色</strong>，并给每帧选<strong>缓动曲线</strong>（线性 / 缓入 / 缓出 / 缓入缓出）。播放头一动，光照就按曲线插值。</p>
+        <p>时间轴<strong>第一行就是「场景属性」轨</strong>——点空白处即在该帧打一个关键帧，可调<strong>时间 / 太阳 / 环境光 / 雾 / 调色</strong>，并给每帧选<strong>缓动曲线</strong>（线性 / 缓入 / 缓出 / 缓入缓出）。播放头一动，光照就按曲线插值。</p>
       </div></div>
       <div class="step"><div class="num"></div><div>
         <h4>实时预览</h4>
@@ -284,7 +283,7 @@ footer a{color:var(--text-dim);}
     </div>
 
     <div class="editor-mock" id="mock">
-      <div class="em-title" data-region="titlebar"><span class="dot"></span> BBS-NEXT · 城市主序列 <span style="margin-left:auto;color:var(--text-faint);font-size:11px;">30fps · 12.4s</span></div>
+      <div class="em-title" data-region="titlebar"><span class="dot"></span> 泠瀑 · 城市主序列 <span style="margin-left:auto;color:var(--text-faint);font-size:11px;">30fps · 12.4s</span></div>
       <div class="em-menu" data-region="menubar">文件 编辑 视图 轨道 录制 窗口 帮助</div>
       <div class="em-body">
         <div class="em-asset" data-region="asset">
@@ -332,9 +331,9 @@ footer a{color:var(--text-dim);}
 <section id="faq">
   <div class="wrap">
     <div class="sec-head">
-      <div class="kicker">Why BBS-NEXT</div>
+      <div class="kicker">Why 泠瀑</div>
       <h2>对标专业软件的设计取舍</h2>
-      <p>BBS-NEXT 把专业 NLE（非线性编辑）与 3D DCC 的核心范式搬进 Minecraft，目标是「专业且易用」——既给得起专业工作流的深度，又让玩家零门槛上手。</p>
+      <p>泠瀑把专业 NLE（非线性编辑）与 3D DCC 的核心范式搬进 Minecraft，目标是「专业且易用」——既给得起专业工作流的深度，又让玩家零门槛上手。</p>
     </div>
 
     <div class="vs">
@@ -374,11 +373,11 @@ footer a{color:var(--text-dim);}
 
     <div class="faq" style="margin-top:20px;">
       <details class="q"><summary>这是 Mod 还是独立软件？</summary>
-        <div class="a">是 Minecraft 26.2（Fabric）模组，继承自 McHorse 的 BBS，由 LingFengCW 维护并迁移到新版本。编辑器在游戏内以全屏 HTML 界面运行。</div></details>
+        <div class="a">是 Minecraft 26.2（Fabric）模组，最初派生自 McHorse 的 BBS mod（MIT），现由 LingFengCW（泠沨）独立维护与重写，不是 BBS 官方版本。编辑器在游戏内以全屏 HTML 界面运行。</div></details>
       <details class="q"><summary>需要联网或额外运行环境吗？</summary>
         <div class="a">不需要。MCEF 自带 Chromium 内核，整站与编辑器均为本地运行、无外部依赖。本宣传站同样纯静态、可双击打开。</div></details>
-      <details class="q"><summary>和原版 BBS 有什么区别？</summary>
-        <div class="a">已迁移到 MC 26.2 / Fabric，并重做了 HTML 编辑器（DCC 暗色风、现代化时间轴与对话框），强化实时预览播放与相机驱动。</div></details>
+      <details class="q"><summary>和上游 BBS 是什么关系？</summary>
+        <div class="a">上游只是历史起点。当前版本已重写渲染（three.js + GLSL）、UI（MCEF HTML）、求值系统、资产格式与社区后端，目标 MC 26.2，不接收上游更新，也不兼容上游存档。保留的 <code>.seqbbs</code> / <code>bbs-n/</code> 等标识仅用于格式兼容，不代表仍隶属于上游。</div></details>
       <details class="q"><summary>新手从哪开始？</summary>
         <div class="a">先点上方「开始引导」认识界面，再读 <a href="tutorial.html">完整教程</a>：从场景/角色新建，到时间轴剪辑与动作序列预览。</div></details>
     </div>
@@ -387,8 +386,8 @@ footer a{color:var(--text-dim);}
 
 <footer>
   <div class="wrap">
-    BBS-NEXT（泠瀑）· Minecraft 26.2 Fabric 模组 ·
-    继承自 <a href="https://github.com/mchorse/bbs">McHorse/bbs</a> ·
+    泠瀑（Rimeflow）· Minecraft 26.2 Fabric 模组 ·
+    历史起点 <a href="https://github.com/mchorse/bbs">McHorse/bbs（MIT）</a>，现独立演进 ·
     维护者 <a href="https://github.com/LingFengCW">LingFengCW</a> ·
     本页面为静态展示站，无外部依赖。
   </div>

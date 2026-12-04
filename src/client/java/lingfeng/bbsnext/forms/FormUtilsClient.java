@@ -17,10 +17,8 @@ import lingfeng.bbsnext.forms.forms.VanillaParticleForm;
 import lingfeng.bbsnext.forms.renderers.AnchorFormRenderer;
 import lingfeng.bbsnext.forms.renderers.BillboardFormRenderer;
 import lingfeng.bbsnext.forms.renderers.BlockFormRenderer;
-import lingfeng.bbsnext.forms.renderers.ExtrudedFormRenderer;
 import lingfeng.bbsnext.forms.renderers.FormRenderer;
 import lingfeng.bbsnext.forms.renderers.FormRenderingContext;
-import lingfeng.bbsnext.forms.renderers.FramebufferFormRenderer;
 import lingfeng.bbsnext.forms.renderers.ItemFormRenderer;
 import lingfeng.bbsnext.forms.renderers.LabelFormRenderer;
 import lingfeng.bbsnext.forms.renderers.MobFormRenderer;
@@ -53,7 +51,6 @@ public class FormUtilsClient
         customVertexConsumer = new CustomVertexConsumer(new BufferBuilder(new ByteBufferBuilder(1536), PrimitiveTopology.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP));
 
         register(BillboardForm.class, BillboardFormRenderer::new);
-        register(ExtrudedForm.class, ExtrudedFormRenderer::new);
         register(LabelForm.class, LabelFormRenderer::new);
         register(ModelForm.class, ModelFormRenderer::new);
         register(ParticleForm.class, ParticleFormRenderer::new);
@@ -63,7 +60,6 @@ public class FormUtilsClient
         register(MobForm.class, MobFormRenderer::new);
         register(VanillaParticleForm.class, VanillaParticleFormRenderer::new);
         register(TrailForm.class, TrailFormRenderer::new);
-        register(FramebufferForm.class, FramebufferFormRenderer::new);
     }
 
     public static CustomVertexConsumer getProvider()

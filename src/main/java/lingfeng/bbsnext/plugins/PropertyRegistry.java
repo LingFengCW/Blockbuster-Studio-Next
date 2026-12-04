@@ -53,6 +53,23 @@ public final class PropertyRegistry
         return new ArrayList<>(REGISTRY);
     }
 
+    /** 清掉某个模块注册的全部 spec（模块重载/卸载时调用，避免残留）。 */
+    public static void removeByModule(String moduleId)
+    {
+        if (moduleId == null || moduleId.isEmpty())
+        {
+            return;
+        }
+
+        REGISTRY.removeIf(spec -> spec.has("module") && moduleId.equals(spec.get("module").getAsString()));
+    }
+
+    /** 清掉所有来自模块文件的 spec，保留脚本直接注册的属性（无 module 字段）。 */
+    public static void removeAllModules()
+    {
+        REGISTRY.removeIf(spec -> spec.has("module"));
+    }
+
     /** 按 key 取一项属性的规格（找不到返回 null）。setActorProp 据此知道该写进哪个 module 命名空间。 */
     public static JsonObject specForKey(String key)
     {

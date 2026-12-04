@@ -43,11 +43,14 @@ public class Draw
         com.mojang.blaze3d.textures.GpuTextureView textureView,
         com.mojang.blaze3d.textures.GpuSampler sampler)
     {
-        /* GUI PiP phase must never open a render pass - skip and drop the
-         * geometry instead of crashing (deep callers submit via collector). */
-        if (lingfeng.bbsnext.client.PipGeometry.getCollector() != null)
+        /* GUI PiP phase: a render pass cannot be opened. Submit the geometry
+         * through the active collector - the same legal channel ModelVAO and
+         * the form renderers use - instead of dropping it. */
+        net.minecraft.client.renderer.SubmitNodeCollector collector = lingfeng.bbsnext.client.PipGeometry.getCollector();
+
+        if (collector != null)
         {
-            lingfeng.bbsnext.client.PipGeometry.debug("drawBufferInGui", "Draw.drawBuffer called during GUI PiP - skipped");
+            submitToCollector(collector, builder);
             return;
         }
 
@@ -110,11 +113,14 @@ public class Draw
 
     public static void drawBuffer(BufferBuilder builder, RenderPipeline pipeline)
     {
-        /* GUI PiP phase must never open a render pass - skip and drop the
-         * geometry instead of crashing (deep callers submit via collector). */
-        if (lingfeng.bbsnext.client.PipGeometry.getCollector() != null)
+        /* GUI PiP phase: a render pass cannot be opened. Submit the geometry
+         * through the active collector - the same legal channel ModelVAO and
+         * the form renderers use - instead of dropping it. */
+        net.minecraft.client.renderer.SubmitNodeCollector collector = lingfeng.bbsnext.client.PipGeometry.getCollector();
+
+        if (collector != null)
         {
-            lingfeng.bbsnext.client.PipGeometry.debug("drawBufferInGui", "Draw.drawBuffer called during GUI PiP - skipped");
+            submitToCollector(collector, builder);
             return;
         }
 
@@ -170,6 +176,61 @@ public class Draw
 
         mesh.close();
         encoder.submit();
+    }
+
+    /**
+     * Submit an already-built {@link BufferBuilder} through the GUI PiP
+     * collector so debug overlays (axes, selection boxes, arcs) render during
+     * the B-key menu and other GUI-extraction phases instead of being dropped.
+     * Only {@link DefaultVertexFormat#POSITION_COLOR} overlays reach this path
+     * today; their vertices are already in world space, so an identity pose is
+     * submitted and the packed vertex color is preserved.
+     */
+    private static void submitToCollector(net.minecraft.client.renderer.SubmitNodeCollector collector, BufferBuilder builder)
+    {
+        MeshData mesh = builder.buildOrThrow();
+        MeshData.DrawState drawState = mesh.drawState();
+        VertexFormat format = drawState.format();
+        int count = drawState.vertexCount();
+        java.nio.ByteBuffer vb = mesh.vertexBuffer();
+
+        if (vb == null || count <= 0)
+        {
+            mesh.close();
+            return;
+        }
+
+        vb.order(java.nio.ByteOrder.LITTLE_ENDIAN);
+
+        /* Solid debug render type: outputs the vertex color directly, no
+         * texture sampling, so colored gizmos keep their intended color. */
+        net.minecraft.client.renderer.rendertype.RenderType rt = net.minecraft.client.renderer.rendertype.RenderTypes.debugFilledBox();
+        boolean colorOnly = format == DefaultVertexFormat.POSITION_COLOR;
+        int stride = colorOnly ? 16 : 28;
+
+        final org.joml.Matrix4f identity = new org.joml.Matrix4f();
+
+        collector.submitCustomGeometry(new PoseStack(), rt, (pose, consumer) ->
+        {
+            for (int i = 0; i < count; i++)
+            {
+                int base = i * stride;
+                float x = vb.getFloat(base);
+                float y = vb.getFloat(base + 4);
+                float z = vb.getFloat(base + 8);
+                int packed = colorOnly ? vb.getInt(base + 12) : 0xFFFFFFFF;
+                int a = (packed >> 24) & 0xFF;
+                int b = (packed >> 16) & 0xFF;
+                int g = (packed >> 8) & 0xFF;
+                int r = packed & 0xFF;
+
+                consumer.addVertex(identity, x, y, z)
+                    .setColor(r / 255F, g / 255F, b / 255F, a / 255F)
+                    .setNormal(0F, 1F, 0F);
+            }
+        });
+
+        mesh.close();
     }
 
     public static void renderBox(PoseStack stack, double x, double y, double z, double w, double h, double d)

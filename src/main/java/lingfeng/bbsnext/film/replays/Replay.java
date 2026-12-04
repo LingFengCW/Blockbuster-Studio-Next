@@ -68,6 +68,9 @@ public class Replay extends ValueGroup
         this.add(this.potions);
 
         this.add(this.enabled);
+        /* masked 之前漏注册：页面能改、Java 也推给页面，但 ValueGroup 不序列化它，
+         * 重开就丢。补进 add() 让它随 Film 落盘（老存档无此键 → fromData 回落默认 false）。 */
+        this.add(this.masked);
         this.add(this.label);
         this.add(this.nameTag);
         this.add(this.shadow);

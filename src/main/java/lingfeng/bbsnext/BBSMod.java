@@ -5,6 +5,8 @@ import lingfeng.bbsnext.actions.types.AttackActionClip;
 import lingfeng.bbsnext.actions.types.DamageActionClip;
 import lingfeng.bbsnext.actions.types.SwipeActionClip;
 import lingfeng.bbsnext.actions.types.LocomotionActionClip;
+import lingfeng.bbsnext.actions.types.PathActionClip;
+import lingfeng.bbsnext.actions.types.RecordedPathActionClip;
 import lingfeng.bbsnext.actions.types.ScriptActionClip;
 import lingfeng.bbsnext.actions.types.blocks.BreakBlockActionClip;
 import lingfeng.bbsnext.actions.types.blocks.InteractBlockActionClip;
@@ -549,6 +551,8 @@ public class BBSMod implements ModInitializer
             .register(Link.bbs("damage"), DamageActionClip.class, new ClipFactoryData(Icons.SKULL, Colors.CURSOR))
             .register(Link.bbs("swipe"), SwipeActionClip.class, new ClipFactoryData(Icons.LIMB, Colors.ORANGE))
             .register(Link.bbs("locomotion"), LocomotionActionClip.class, new ClipFactoryData(Icons.USER, Colors.GREEN))
+            .register(Link.bbs("recorded_path"), RecordedPathActionClip.class, new ClipFactoryData(Icons.USER, Colors.ACTIVE))
+            .register(Link.bbs("path_follow"), PathActionClip.class, new ClipFactoryData(Icons.GRAPH, Colors.CYAN))
             .register(Link.bbs("script"), ScriptActionClip.class, new ClipFactoryData(Icons.PROCESSOR, Colors.MAGENTA))
             .register(Link.bbs("action_group"), ActionGroup.class, new ClipFactoryData(Icons.LIST, Colors.ORANGE));
 

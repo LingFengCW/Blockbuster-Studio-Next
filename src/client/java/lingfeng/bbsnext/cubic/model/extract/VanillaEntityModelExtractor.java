@@ -124,7 +124,65 @@ public class VanillaEntityModelExtractor
             if (extract(name))
             {
                 BBSModClient.LOGGER.info("Extracted vanilla model preset: " + name);
+                ensureActorDefinition(name);
             }
+        }
+    }
+
+    /**
+     * 把扒出来的模型注册成角色定义（.bsa），让素材箱里直接出现「僵尸/铁傀儡…」预设。
+     *
+     * <p>模型文件已经在 {@code assets/models/presets/<name>}，这里只补一份
+     * {@code <game>/bbs-n/act/<name>.bsa}：kind=plugin，model={@code presets/<name>}。
+     * 存在即跳过——用户改名/调过挂点的角色定义绝不被覆盖。命名用中文可读名，
+     * 但 id 是稳定绝对 id，改显示名不破坏引用。</p>
+     */
+    private static void ensureActorDefinition(String name)
+    {
+        try
+        {
+            File actDir = BBSMod.getActFolder();
+            /* 文件名规则与 ActorLibrary.fileNameFor 一致：显示名里的空格→下划线。 */
+            File marker = new File(actDir, ("原版-" + name.replace('_', ' ')).replaceAll("[^\\w\\-一-龥]", "_") + ".bsa");
+
+            if (marker.isFile())
+            {
+                return;
+            }
+            if (!actDir.isDirectory() && !actDir.mkdirs())
+            {
+                return;
+            }
+
+            lingfeng.bbsnext.actors.ActorDefinition def = new lingfeng.bbsnext.actors.ActorDefinition();
+            def.name = "原版-" + name.replace('_', ' ');
+            def.kind = lingfeng.bbsnext.actors.ActorDefinition.KIND_PLUGIN;
+            def.model = "presets/" + name;
+            def.author = "BBS NEXT 内置提取";
+            def.appearanceType = lingfeng.bbsnext.actors.ActorDefinition.APPEARANCE_TEXTURED;
+            def.ensureId();
+
+            /* 默认主手挂点：模型有右臂骨骼时物品才会跟手。无骨骼的模型也能用（忽略这条）。 */
+            lingfeng.bbsnext.data.types.MapType slot = new lingfeng.bbsnext.data.types.MapType();
+            slot.put("group", new lingfeng.bbsnext.data.types.StringType("rightArm"));
+            lingfeng.bbsnext.data.types.MapType transform = new lingfeng.bbsnext.data.types.MapType();
+            transform.put("t", lingfeng.bbsnext.data.DataStorageUtils.vector3fToData(
+                new org.joml.Vector3f(0F, 0F, 0F)));
+            transform.put("r", lingfeng.bbsnext.data.DataStorageUtils.vector3fToData(
+                new org.joml.Vector3f(0F, 0F, 0F)));
+            transform.put("s", lingfeng.bbsnext.data.DataStorageUtils.vector3fToData(
+                new org.joml.Vector3f(1F, 1F, 1F)));
+            slot.put("transform", transform);
+            lingfeng.bbsnext.data.types.ListType slots = new lingfeng.bbsnext.data.types.ListType();
+            slots.add(slot);
+            def.config.put("items_main", slots);
+
+            lingfeng.bbsnext.actors.ActorLibrary.save(def);
+            BBSModClient.LOGGER.info("Registered vanilla actor preset: " + def.name);
+        }
+        catch (Throwable t)
+        {
+            BBSModClient.LOGGER.warn("Failed to register actor preset for " + name, t);
         }
     }
 

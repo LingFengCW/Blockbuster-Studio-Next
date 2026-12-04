@@ -42,7 +42,6 @@ import lingfeng.bbsnext.forms.FormCategories;
 import lingfeng.bbsnext.forms.categories.UserFormCategory;
 import lingfeng.bbsnext.forms.forms.Form;
 import lingfeng.bbsnext.graphics.Draw;
-import lingfeng.bbsnext.graphics.FramebufferManager;
 import lingfeng.bbsnext.graphics.texture.TextureManager;
 import lingfeng.bbsnext.items.GunProperties;
 import lingfeng.bbsnext.items.GunZoom;
@@ -117,7 +116,6 @@ public class BBSModClient implements ClientModInitializer
     private static boolean mcefWarmed;
     private static boolean presetsExtracted;
     private static TextureManager textures;
-    private static FramebufferManager framebuffers;
     private static SoundManager sounds;
     private static L10n l10n;
 
@@ -152,11 +150,6 @@ public class BBSModClient implements ClientModInitializer
     public static TextureManager getTextures()
     {
         return textures;
-    }
-
-    public static FramebufferManager getFramebuffers()
-    {
-        return framebuffers;
     }
 
     public static SoundManager getSounds()
@@ -389,7 +382,6 @@ public class BBSModClient implements ClientModInitializer
         AssetProvider provider = BBSMod.getProvider();
 
         textures = new TextureManager(provider);
-        framebuffers = new FramebufferManager();
         sounds = new SoundManager(provider);
         l10n = new L10n();
         l10n.register((lang) -> Collections.singletonList(Link.assets("strings/" + lang + ".json")));
@@ -727,7 +719,6 @@ public class BBSModClient implements ClientModInitializer
         ClientLifecycleEvents.CLIENT_STOPPING.register((e) -> BBSResources.stopWatchdog());
         ClientLifecycleEvents.CLIENT_STARTED.register((e) ->
         {
-            BBSRendering.setupFramebuffer();
             provider.register(new MinecraftSourcePack());
 
             Window window = Minecraft.getInstance().getWindow();

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>BBS 作品库</title>
+<title>泠瀑作品库</title>
 <style>
 :root{ --tab:projects; }
 /* Palette deliberately identical to editor_ui.html: the picker and the editor
@@ -107,7 +107,7 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
 .modal h3{font-size:14px;margin-bottom:14px;}
 .modal input,.modal select{width:100%;background:var(--c-bg-app);border:1px solid var(--c-border);color:var(--c-text);border-radius:3px;padding:7px;font-size:13px;margin-bottom:12px;font-family:inherit;}
 .modal .row{display:flex;gap:8px;justify-content:flex-end;}
-/* 更新提示（左下角，任何 BBS 界面） */
+/* 更新提示（左下角，任何编辑器界面） */
 .update-toast{position:fixed;left:16px;bottom:16px;width:300px;background:var(--c-bg);border:1px solid var(--c-accent-d);border-radius:6px;padding:12px 14px;z-index:9999;display:none;box-shadow:var(--c-shadow);}
 .update-toast.show{display:block;}
 .update-toast .t{font-size:13px;color:var(--c-accent);font-weight:bold;}
@@ -147,7 +147,7 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
 
 <div class="title-bar">
   <img class="ico" src="svg/work.svg">
-  <span>BBS 作品库</span>
+  <span>泠瀑作品库</span>
   <div class="title-btn" id="btnTitle"><img class="ico" src="svg/close.svg"> 返回标题</div>
 </div>
 
@@ -167,7 +167,7 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
   <button data-tab="supporters"><img class="ico" src="svg/character.svg"> 支持者</button>
   <button data-tab="settings"><img class="ico" src="svg/settings.svg"> 设置</button>
   <span class="sep"></span>
-  <span class="hint">BBS · Blockbuster Studio Next</span>
+  <span class="hint">泠瀑 · Rimeflow</span>
 </div>
 
 <div class="content">
@@ -187,7 +187,7 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
   <div class="view" id="view-settings">
     <div class="section-title">设置</div>
 
-    <!-- 模块切换（BBS 及任何注册了设置模块的 mod） -->
+    <!-- 模块切换（本模组及任何注册了设置模块的 mod） -->
     <div class="set-mods" id="setMods"></div>
 
     <!-- 完整设置树：由 Java 侧按 模块 → 分类 → 值 导出渲染 -->
@@ -314,7 +314,7 @@ function renderSupporters(groups){
   if(key === supKey) return;
   supKey = key;
   wrap.innerHTML = '';
-  var defs = [['developers','开发者'], ['cc','内容创作者'], ['super','超级支持者'], ['early','BBS 抢先体验']];
+  var defs = [['developers','开发者'], ['cc','内容创作者'], ['super','超级支持者'], ['early','泠瀑抢先体验']];
   defs.forEach(function(d){
     var list = (groups && groups[d[0]]) || [];
     if(!list.length) return;
@@ -362,7 +362,7 @@ function renderSettings(s){
   document.getElementById('verLine').textContent = '当前版本：' + (s.localVersion || '?');
 }
 
-/* 渲染 BBS 完整设置树（模块 → 分类 → 值）。DOM 结构只在切换模块时重建：
+/* 渲染完整设置树（模块 → 分类 → 值）。DOM 结构只在切换模块时重建：
    状态每 150ms 推送一次，若每次重建会打断正在输入的数字/文本框。 */
 var setModsKey = '';
 var curSetMod = '';

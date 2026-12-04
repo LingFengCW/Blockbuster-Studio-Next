@@ -2,6 +2,7 @@ package lingfeng.bbsnext.actors;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import lingfeng.bbsnext.data.FormatHeader;
 import lingfeng.bbsnext.ids.AbsoluteId;
 
 /**
@@ -79,6 +80,8 @@ public class ItemDefinition
 
     public static ItemDefinition fromJson(JsonObject root)
     {
+        FormatHeader.validate(root, FORMAT, VERSION);
+
         ItemDefinition def = new ItemDefinition();
 
         def.id = string(root, "id", "");

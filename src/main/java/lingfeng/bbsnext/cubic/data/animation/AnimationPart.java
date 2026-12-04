@@ -10,6 +10,7 @@ import lingfeng.bbsnext.math.molang.MolangParser;
 import lingfeng.bbsnext.math.molang.expressions.MolangExpression;
 import lingfeng.bbsnext.math.molang.expressions.MolangValue;
 import lingfeng.bbsnext.utils.interps.IInterp;
+import lingfeng.bbsnext.utils.keyframes.Keyframe;
 import lingfeng.bbsnext.utils.keyframes.KeyframeChannel;
 
 import java.util.List;
@@ -110,20 +111,45 @@ public class AnimationPart implements IMapSerializable
     private ListType serializeChannel(KeyframeChannel<MolangExpression> x, KeyframeChannel<MolangExpression> y, KeyframeChannel<MolangExpression> z)
     {
         ListType list = new ListType();
+        int size = Math.max(x.getKeyframes().size(), Math.max(y.getKeyframes().size(), z.getKeyframes().size()));
 
-        /* TODO: for (AnimationVector keyframe : channel.keyframes)
+        for (int i = 0; i < size; i++)
         {
+            Keyframe<MolangExpression> kx = x.get(i);
+            Keyframe<MolangExpression> ky = y.get(i);
+            Keyframe<MolangExpression> kz = z.get(i);
+
+            if (kx == null && ky == null && kz == null)
+            {
+                continue;
+            }
+
+            Keyframe<MolangExpression> first = kx != null ? kx : (ky != null ? ky : kz);
             ListType keyframeList = new ListType();
 
-            keyframeList.addDouble(keyframe.time);
-            keyframeList.addString(AnimationInterpolation.toName(keyframe.interp));
-            keyframeList.add(keyframe.x.toData());
-            keyframeList.add(keyframe.y.toData());
-            keyframeList.add(keyframe.z.toData());
+            /* fromData 侧时间 = 秒 * 20F，这里必须除回去，否则每次存读都把 time 放大 20 倍。 */
+            keyframeList.addDouble(first.getTick() / 20F);
+
+            String easing = AnimationInterpolation.toName(first.getInterpolation().getInterp());
+            keyframeList.addString(easing == null ? "linear" : easing);
+
+            keyframeList.add(this.serializeValue(kx));
+            keyframeList.add(this.serializeValue(ky));
+            keyframeList.add(this.serializeValue(kz));
 
             list.add(keyframeList);
-        } */
+        }
 
         return list;
+    }
+
+    private BaseType serializeValue(Keyframe<MolangExpression> keyframe)
+    {
+        if (keyframe == null || keyframe.getValue() == null)
+        {
+            return MolangParser.ZERO.toData();
+        }
+
+        return keyframe.getValue().toData();
     }
 }

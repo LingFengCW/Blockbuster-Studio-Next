@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs>
+<linearGradient id="bg" x1="32" y1="24" x2="224" y2="232" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#1E3458"/><stop offset="1" stop-color="#101A30"/>
+</linearGradient>
+<clipPath id="c"><rect x="8" y="8" width="240" height="240" rx="54"/></clipPath>
+</defs>
+<rect x="8" y="8" width="240" height="240" rx="54" fill="url(#bg)"/>
+<g clip-path="url(#c)">
+<g transform="translate(44 44) scale(7)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<!-- 水平时间轴 -->
+<path d="M3 14h18" stroke="#9CC4F0" stroke-width="1.1"/>
+<!-- 三点水：左侧三条斜落刻度，长短递进 -->
+<path d="M5.5 7.5 L4.5 12" stroke="#C9DCFF" stroke-width="1"/>
+<path d="M8 5.5 L7 12" stroke="#E8F1FF" stroke-width="1"/>
+<path d="M10.5 8.5 L9.5 12" stroke="#C9DCFF" stroke-width="1"/>
+<!-- 令：倒三角 = 人字头，竖线 = 播放头 -->
+<path d="M12 3.5h6L15 8z" stroke="#FFC93C" stroke-width="1"/>
+<path d="M15 8v11" stroke="#E8F1FF" stroke-width="1.2"/>
+<!-- 令的最后一点：轴下短点 -->
+<path d="M15 19.5v0.5" stroke="#FFC93C" stroke-width="1.4"/>
+</g>
+</g>
+</svg>

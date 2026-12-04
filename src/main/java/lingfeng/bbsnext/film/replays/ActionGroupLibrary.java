@@ -8,6 +8,7 @@ import com.google.gson.JsonParser;
 import lingfeng.bbsnext.BBSMod;
 import lingfeng.bbsnext.actions.types.ActionClip;
 import lingfeng.bbsnext.data.DataStorageUtils;
+import lingfeng.bbsnext.data.FormatHeader;
 import lingfeng.bbsnext.data.JsonStorage;
 import lingfeng.bbsnext.data.types.BaseType;
 import lingfeng.bbsnext.utils.clips.Clip;
@@ -258,6 +259,7 @@ public class ActionGroupLibrary
         {
             JsonObject root = JsonParser.parseString(
                 new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)).getAsJsonObject();
+            FormatHeader.validate(root, FORMAT, VERSION);
             JsonElement data = root.get("action");
 
             if (data == null)

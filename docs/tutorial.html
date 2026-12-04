@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BBS-NEXT（泠瀑）· 中文教程</title>
+<title>泠瀑（Rimeflow）· 中文教程</title>
 <style>
 :root{
   --bg:#1b1d23; --bg2:#22252c; --bg3:#2a2e37; --bg4:#343947;
@@ -23,8 +23,8 @@ a:hover{text-decoration:underline;}
   backdrop-filter:blur(6px);border-bottom:1px solid var(--border);}
 .nav .wrap{display:flex;align-items:center;gap:14px;height:52px;}
 .brand{font-weight:800;letter-spacing:.5px;display:flex;align-items:center;gap:8px;}
-.brand .logo{width:20px;height:20px;border-radius:5px;
-  background:linear-gradient(135deg,var(--accent),#7a5ac4);}
+.brand .logo{width:20px;height:20px;border-radius:5px;display:inline-block;overflow:hidden;}
+.brand .logo img{width:100%;height:100%;display:block;}
 .nav .links{margin-left:auto;display:flex;gap:6px;}
 .nav .links a{color:var(--text-dim);padding:7px 12px;border-radius:6px;font-size:14px;}
 .nav .links a:hover{background:var(--bg3);color:var(--text);text-decoration:none;}
@@ -75,7 +75,7 @@ footer{border-top:1px solid var(--border);padding:28px 0 50px;color:var(--text-f
 
 <nav class="nav">
   <div class="wrap">
-    <div class="brand"><span class="logo"></span>BBS-NEXT <span style="font-weight:400;color:var(--text-faint);font-size:13px;">泠瀑 · 教程</span></div>
+    <div class="brand"><span class="logo"><img src="icon.svg" alt=""></span>泠瀑 <span style="font-weight:400;color:var(--text-faint);font-size:13px;">Rimeflow · 教程</span></div>
     <div class="links">
       <a href="index.html">返回首页</a>
       <a href="#top">回到顶部</a>
@@ -85,7 +85,7 @@ footer{border-top:1px solid var(--border);padding:28px 0 50px;color:var(--text-f
 
 <header class="hero" id="top"><div class="wrap">
   <h1>中文教程：从入门到进阶</h1>
-  <p>面向 Minecraft 26.2（Fabric）的 BBS-NEXT 动画 / 视频制作全流程指南。</p>
+  <p>面向 Minecraft 26.2（Fabric）的泠瀑动画 / 视频制作全流程指南。</p>
 </div></header>
 
 <div class="wrap">
@@ -104,7 +104,7 @@ footer{border-top:1px solid var(--border);padding:28px 0 50px;color:var(--text-f
   <!-- 1 -->
   <section id="s1">
     <h2><span class="badge">入门</span> 进入编辑器与工作区</h2>
-    <p class="lead">BBS-NEXT 的编辑器是一个覆盖在原生 Dashboard 之上的全屏 HTML 界面（基于 MCEF / Chromium），通过 Java↔JS 桥接与游戏世界通信。</p>
+    <p class="lead">泠瀑的编辑器是一个覆盖在原生 Dashboard 之上的全屏 HTML 界面（基于 MCEF / Chromium），通过 Java↔JS 桥接与游戏世界通信。</p>
     <div class="step-card">
       <div class="h">界面四大区块</div>
       <ul>
@@ -121,7 +121,7 @@ footer{border-top:1px solid var(--border);padding:28px 0 50px;color:var(--text-f
         <rect x="0" y="60" width="180" height="180" fill="#2a2e37"/>
         <rect x="180" y="60" width="420" height="130" fill="#0d0f13"/>
         <rect x="180" y="190" width="420" height="50" fill="#1b1d23"/>
-        <text x="8" y="22" fill="#d6dae3" font-size="13">BBS-N · 工程.seqbbs</text>
+        <text x="8" y="22" fill="#d6dae3" font-size="13">泠瀑 · 工程.seqbbs</text>
         <text x="8" y="78" fill="#8a90a0" font-size="11">资源库</text>
         <text x="196" y="80" fill="#d6dae3" font-size="11">主相机预览视口</text>
         <text x="196" y="210" fill="#8a90a0" font-size="11">时间轴</text>
@@ -265,8 +265,8 @@ footer{border-top:1px solid var(--border);padding:28px 0 50px;color:var(--text-f
 
   <footer>
     <div class="wrap">
-      BBS-NEXT（泠瀑）教程 · 本页为静态文档，无外部依赖 ·
-      项目继承自 <a href="https://github.com/mchorse/bbs">McHorse/bbs</a>，由 LingFengCW 维护。
+      泠瀑（Rimeflow）教程 · 本页为静态文档，无外部依赖 ·
+      历史起点 <a href="https://github.com/mchorse/bbs">McHorse/bbs（MIT）</a>，现由 LingFengCW 独立演进维护。
     </div>
   </footer>
 </div>

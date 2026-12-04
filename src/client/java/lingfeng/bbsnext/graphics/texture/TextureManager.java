@@ -26,17 +26,11 @@ public class TextureManager implements IWatchDogListener
     public AssetProvider provider;
 
     private Texture error;
-    private TextureExtruder extruder = new TextureExtruder();
     private int tick;
 
     public TextureManager(AssetProvider provider)
     {
         this.provider = provider;
-    }
-
-    public TextureExtruder getExtruder()
-    {
-        return this.extruder;
     }
 
     public Texture getError()
@@ -285,7 +279,6 @@ public class TextureManager implements IWatchDogListener
 
         this.textures.clear();
         this.animatedTextures.clear();
-        this.extruder.deleteAll();
     }
 
     public void update()
@@ -325,7 +318,5 @@ public class TextureManager implements IWatchDogListener
         {
             remove.delete();
         }
-
-        this.extruder.delete(link);
     }
 }

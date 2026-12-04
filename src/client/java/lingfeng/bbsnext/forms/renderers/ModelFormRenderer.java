@@ -5,7 +5,6 @@ import lingfeng.bbsnext.BBSModClient;
 import lingfeng.bbsnext.BBSSettings;
 import lingfeng.bbsnext.client.BBSRendering;
 import lingfeng.bbsnext.client.BBSShaders;
-import lingfeng.bbsnext.client.renderer.entity.ActorEntityRenderer;
 import lingfeng.bbsnext.cubic.ModelInstance;
 import lingfeng.bbsnext.cubic.animation.ActionsConfig;
 import lingfeng.bbsnext.cubic.animation.Animator;
@@ -61,6 +60,7 @@ import java.util.function.Supplier;
 public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITickable
 {
     private static Matrix4f uiMatrix = new Matrix4f();
+    private static ModelArmorRenderer armorRenderer;
 
     private MatrixCache bones = new MatrixCache();
 
@@ -446,6 +446,11 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
 
     private void renderArmor(IEntity target, PoseStack stack, ArmorType type, ArmorSlot armorSlot, Color color, int overlay, int light)
     {
+        if (armorRenderer == null)
+        {
+            armorRenderer = new ModelArmorRenderer(Minecraft.getInstance().getEntityModels(), false);
+        }
+
         Matrix4f matrix = this.bones.get(armorSlot.group).matrix();
 
         if (matrix != null)
@@ -462,7 +467,7 @@ public class ModelFormRenderer extends FormRenderer<ModelForm> implements ITicka
                 // RenderSystem.enableBlend removed in MC 26.2
             });
 
-            ActorEntityRenderer.armorRenderer.renderArmorSlot(stack, consumers, target, type.slot, type, light);
+            armorRenderer.renderSlot(stack, consumers, target, type.slot, type, light);
             consumers.draw();
 
             CustomVertexConsumer.clearRunnables();

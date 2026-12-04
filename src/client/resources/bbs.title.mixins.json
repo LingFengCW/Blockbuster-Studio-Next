@@ -1,9 +1,0 @@
-{
-  "required": true,
-  "package": "lingfeng.bbsnext.mixin",
-  "compatibilityLevel": "JAVA_25",
-  "client": [],
-  "injectors": {
-    "defaultRequire": 1
-  }
-}

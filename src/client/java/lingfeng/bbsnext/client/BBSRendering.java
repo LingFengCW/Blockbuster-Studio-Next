@@ -31,11 +31,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.irisshaders.iris.uniforms.custom.cached.CachedUniform;
 import net.minecraft.client.Minecraft;
-import lingfeng.bbsnext.client.Framebuffer;
-// [MC26.2] import net.minecraft.client.gui.framebuffer.WindowFramebuffer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.vertex.PoseStack;
 
 import java.io.File;
@@ -66,9 +63,6 @@ public class BBSRendering
     private static int width;
     private static int height;
 
-    private static boolean toggleFramebuffer;
-    private static Framebuffer framebuffer;
-    private static Framebuffer clientFramebuffer;
     private static Texture texture;
 
     public static int getMotionBlur()
@@ -153,11 +147,6 @@ public class BBSRendering
 
         width = !customSize ? 0 : w;
         height = !customSize ? 0 : h;
-
-        if (!customSize)
-        {
-            resizeExtraFramebuffers();
-        }
     }
 
     public static Texture getTexture()
@@ -198,94 +187,6 @@ public class BBSRendering
         IrisUtils.setup();
     }
 
-    /* Framebuffers */
-
-    public static Framebuffer getFramebuffer()
-    {
-        return framebuffer;
-    }
-
-    public static void setupFramebuffer()
-    {
-        Window window = Minecraft.getInstance().getWindow();
-
-        framebuffer = new Framebuffer(window.getWidth(), window.getHeight());
-    }
-
-    public static void resizeExtraFramebuffers()
-    {
-        // [MC 26.2] LevelRenderer framebuffer getters removed
-        // Previously iterated over mc.levelRenderer framebuffers
-    }
-
-    public static void resizeFramebuffer(Framebuffer framebuffer)
-    {
-        if (framebuffer == null)
-        {
-            return;
-        }
-
-        Minecraft mc = Minecraft.getInstance();
-        int w = mc.getWindow().getWidth();
-        int h = mc.getWindow().getHeight();
-
-        if (framebuffer.textureWidth == w && framebuffer.textureHeight == h)
-        {
-            return;
-        }
-
-        framebuffer.resize(w, h, false);
-    }
-
-    public static void toggleFramebuffer(boolean toggleFramebuffer)
-    {
-        if (toggleFramebuffer == BBSRendering.toggleFramebuffer)
-        {
-            return;
-        }
-
-        Minecraft mc = Minecraft.getInstance();
-        Window window = mc.getWindow();
-
-        BBSRendering.toggleFramebuffer = toggleFramebuffer;
-
-        if (toggleFramebuffer)
-        {
-            int w = mc.getWindow().getWidth();
-            int h = mc.getWindow().getHeight();
-
-            resizeExtraFramebuffers();
-
-            if (framebuffer.textureWidth != w || framebuffer.textureHeight != h)
-            {
-                framebuffer.resize(w, h, false);
-            }
-
-            clientFramebuffer = Framebuffer.window();
-
-            reassignFramebuffer(framebuffer);
-
-            framebuffer.beginWrite(true);
-        }
-        else
-        {
-            reassignFramebuffer(clientFramebuffer);
-
-            Framebuffer.window().beginWrite(true);
-
-            if (width != 0)
-            {
-                framebuffer.draw(window.getWidth(), window.getHeight());
-            }
-        }
-    }
-
-    private static void reassignFramebuffer(Framebuffer framebuffer)
-    {
-        // [MC 26.2] getFramebuffer() and WindowFramebuffer removed
-        // Framebuffer swapping is handled by beginWrite() calls
-    }
-
     /* Rendering */
 
     public static void onLevelRenderBegin()
@@ -301,15 +202,6 @@ public class BBSRendering
         }
 
         renderingLevel = true;
-
-        /* 网页渲染器接管后不再切到 BBS 的离屏 framebuffer —— 画面由页面
-         *  WebGL 直接呈现，MC 侧渲到屏幕即可。 */
-        if (!customSize || lingfeng.bbsnext.mcef.EditorBridge.isWebglPreviewActive())
-        {
-            return;
-        }
-
-        toggleFramebuffer(true);
     }
 
     public static void onLevelRenderEnd()
@@ -350,22 +242,6 @@ public class BBSRendering
         }
 
         renderingLevel = false;
-    }
-
-    public static void onRenderBeforeScreen()
-    {
-        Texture texture = getTexture();
-
-        texture.bind();
-        texture.setSize(framebuffer.textureWidth, framebuffer.textureHeight);
-        texture.unbind();
-
-        toggleFramebuffer(false);
-    }
-
-    public static void onRenderChunkLayer(PoseStack stack)
-    {
-        // [MC 26.2] LevelRenderContextImpl removed
     }
 
     public static void renderHud(GuiGraphicsExtractor drawContext, float tickDelta)

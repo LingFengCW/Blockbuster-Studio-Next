@@ -6,6 +6,7 @@ const api = require('./api');
 const config = require('../config.json');
 const dataDir = path.resolve(__dirname, '..', config.dataDir || 'data');
 config.dataDir = dataDir;
+utils.setConfig(config);
 const db = require('./db').init(dataDir);
 
 function getUser(req) {
@@ -67,6 +68,19 @@ const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://localhost');
     const pathname = decodeURIComponent(u.pathname);
+
+    /* 浏览器/MCEF 预检：community 客户端跨 IP 带 cookie，必须回显具体 Origin，
+     * 不能用 '*'（credentials:true 与 '*' 互斥）。config.corsOrigin 显式配置时以它为准。 */
+    const origin = req.headers.origin || '';
+    if (config.corsOrigin) utils.setConfig(Object.assign({}, config, { corsOrigin: config.corsOrigin }));
+    else if (origin) utils.setConfig(Object.assign({}, config, { corsOrigin: origin }));
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, utils.corsHeaders());
+      res.end();
+      return;
+    }
+
     const r = matchRoute(req.method, pathname);
     if (!r) { utils.sendError(res, 404, 'not found'); return; }
     const ctx = { db, config, query: Object.fromEntries(u.searchParams), params: r.params };

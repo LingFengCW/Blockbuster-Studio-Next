@@ -1127,6 +1127,11 @@ public class MCEFUI
             copyResource("/assets/bbs/editor/three.min.js", dir.resolve("three.min.js"));
             copyResource("/assets/bbs/editor/glr3.js", dir.resolve("glr3.js"));
 
+            /* 可编辑特效文件：提到真实磁盘目录，用户改 fx/cinematic.frag 后重开预览即生效。 */
+            Path fxDir = dir.resolve("fx");
+            Files.createDirectories(fxDir);
+            copyResource("/assets/bbs/editor/fx/cinematic.frag", fxDir.resolve("cinematic.frag"));
+
             List<String> svgFiles = listSvgFiles();
 
             if (svgFiles.isEmpty())
@@ -1158,6 +1163,9 @@ public class MCEFUI
             {
                 BBSMod.LOGGER.error("[MCEF] failed to extract banners", t);
             }
+
+            /* 每次解析页面 URL 都重装一次：用户改完 fx/cinematic.frag 重开编辑器即可生效。 */
+            BuiltinFxLoader.install();
         }
         catch (Throwable t)
         {
@@ -1216,7 +1224,7 @@ public class MCEFUI
 
             if (stale)
             {
-                deleteRecursive(dir);
+                purgeCacheKeepingUserData(dir);
                 Files.createDirectories(dir);
             }
 
@@ -1229,12 +1237,44 @@ public class MCEFUI
 
             try
             {
-                deleteRecursive(dir);
+                purgeCacheKeepingUserData(dir);
                 Files.createDirectories(dir);
             }
             catch (Throwable ignored)
             {
             }
+        }
+    }
+
+    /**
+     * 只清过期的前端资源，保留玩家自己的数据目录。
+     *
+     * <p>原来版本变化时 {@code deleteRecursive(dir)} 把 {@code bbs_editor} 整个删光，
+     * 玩家在 fx/ 里写的特效脚本、截图和作品包会随每次模组升级一起消失。
+     * 这些目录里的文件不属于缓存，必须跨版本保留；内置 cinematic.frag 仍由
+     * 后面的 copyResource 覆盖更新，用户新增的 .frag 不受影响。</p>
+     */
+    private static void purgeCacheKeepingUserData(Path dir)
+    {
+        java.util.Set<String> keep = java.util.Set.of("fx", "screenshots", "packages", "pages");
+
+        try (var stream = Files.list(dir))
+        {
+            for (Path child : (Iterable<Path>) stream::iterator)
+            {
+                String name = child.getFileName().toString();
+
+                if (keep.contains(name))
+                {
+                    continue;
+                }
+
+                deleteRecursive(child);
+            }
+        }
+        catch (Throwable t)
+        {
+            BBSMod.LOGGER.warn("[MCEF] stale cache purge failed", t);
         }
     }
 

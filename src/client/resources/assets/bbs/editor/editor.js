@@ -36,7 +36,7 @@ var BBS_DEFAULT_STRINGS = {
   "tb.play": "播放",
   "tb.playTitle": "播放/暂停（主时间轴·空格）",
   "tb.actionEditor": "动作编辑器",
-  "tb.hint": "新建功能在「右键素材箱空白处 / 角色右键」里",
+  "tb.hint": "快速出片：点素材箱动作库卡片；右键素材箱可新建场景/角色",
   "tb.screenshot": "截图",
   "tl.toStart": "回到开头",
   "tl.toEnd": "跳到结尾",
@@ -374,7 +374,7 @@ var BBS_DEFAULT_STRINGS_EN = {
   "tb.play": "Play",
   "tb.playTitle": "Play/Pause (Main Timeline - Space)",
   "tb.actionEditor": "Action Editor",
-  "tb.hint": "Use right-click on empty asset-box space or on a character to create new items",
+  "tb.hint": "Quick start: pick an action card in the asset box; right-click empty space to create scenes/characters",
   "tb.screenshot": "Screenshot",
   "tl.toStart": "Back to Start",
   "tl.toEnd": "Jump to End",
@@ -705,8 +705,17 @@ var BBS_PAGES = {
 var BBS_ACTIVE_PAGE = 'editor';
 var BBS_PAGE_OVERRIDE = {}; /* id -> layout 对象（来自 getPageLayout 的持久化覆盖） */
 
+/* 部件只能从池里"借"一次：bbsBuildPage 会把它 appendChild 到 #pageRoot，
+   原节点就此离开 #widgetPool。Java 的 getPageLayout 回推（哪怕 layout 为 null）
+   会再构建一次页面，旧写法第二次 querySelector 就返回 null → 时间轴/素材箱/
+   预览整块消失，renderTimeline 里 ruler 变 null，每帧抛异常，所有新建入口全废。
+   缓存首次取到的节点，重复构建时把它重新挂载，部件和已绑事件都还在。 */
+var BBS_WIDGET_CACHE = {};
 function bbsWidgetEl(name){
-  return document.querySelector('#widgetPool [data-widget="' + name + '"]');
+  if(BBS_WIDGET_CACHE[name]) return BBS_WIDGET_CACHE[name];
+  var el = document.querySelector('#widgetPool [data-widget="' + name + '"]');
+  if(el) BBS_WIDGET_CACHE[name] = el;
+  return el;
 }
 function bbsBuildNode(node){
   if(!node) return null;
@@ -816,6 +825,7 @@ var pendingGroupIds = [];        /* clip ids staged for "打包成组" */
 var selectedChar = -1;   /* index of the character selected in the asset box */
 var assetBox = document.getElementById('assetBox');
 var btnCollapse = document.getElementById('btnCollapse');
+var assetList = document.getElementById('assetList');
 var pxPerTickScale = 1;   /* B2: timeline zoom factor (session only) */
 var snapEnabled = true;   /* B2: timeline snap toggle (placeholder) */
 var assetDetailActive = false;   /* B4: asset-detail panel visibility transition guard */
@@ -823,7 +833,50 @@ var preFocusLeftW = null;   /* B4: width to restore after unfocusing a character
 
 var __lastCursor = -1;
 function send(a, p){ p = p || {}; p.a = a;
-  if(a === 'setCursor'){ var t = p.tick|0; if(t === __lastCursor) return; __lastCursor = t; } console.log('BBS_ACTION:' + JSON.stringify(p)); if(window.__sbSaveFlash) window.__sbSaveFlash(); }
+  if(a === 'setCursor'){ var t = p.tick|0; if(t === __lastCursor) return; __lastCursor = t; }
+  console.log('BBS_ACTION:' + JSON.stringify(p));
+  /* 只有真正存盘的 save 才闪保存指示。以前每次 send（包括播放、移光标）都闪
+     "保存中…"再回"自动保存"，让人误以为改动已自动落盘，实际并没有。 */
+  if(a === 'save' && window.__sbSaveFlash) window.__sbSaveFlash(); }
+
+/* ===== .eval 曲线库缓存 =====
+   曲线/路径/函数/组件统一资产（任务书 §5）。renderAll 是同步的，不能在里面等后端；
+   首次渲染发一次 evalList，回执填缓存后再触发一次 renderAssets。 */
+var evalCurveCache = null;
+var evalCurveSeq = 0;
+window.__bbsEvalResult = function(r){
+  if(!r) return;
+
+  /* 读取单个资产：拿到 code 后套用到当前角色轨。 */
+  if(r.ok && r.asset){
+    var a = r.asset;
+    if(typeof selectedChar === 'undefined' || selectedChar == null || selectedChar < 0){
+      if(typeof toast === 'function') toast('请先选中一个角色，再套用曲线', true);
+      return;
+    }
+    if(a.kind === 'curve' && a.code){
+      /* 曲线 → 当前选中动作片段的 easeScript（通过检查器字段；这里发统一属性） */
+      send('aeSetEaseScript', { value: a.code });
+      if(typeof toast === 'function') toast('已套用曲线：' + (a.name || a.id));
+    } else if(a.kind === 'path' && a.code){
+      send('aeSetPathField', { field: 'pathScript', value: a.code });
+      if(typeof toast === 'function') toast('已套用路径：' + (a.name || a.id));
+    } else {
+      if(typeof toast === 'function') toast('这类 .eval 需在节点图/动作编辑器里引用', true);
+    }
+    return;
+  }
+
+  if(r.ok && Array.isArray(r.assets) && r.assets.every(function(a){ return !a.code; })){
+    /* 列表请求（摘要）：只含 curve/path 类，可拖可套 */
+    evalCurveCache = r.assets.filter(function(a){ return a.kind === 'curve' || a.kind === 'path'; });
+    if(typeof renderAssets === 'function' && window.bbsState) renderAssets(window.bbsState);
+  }
+};
+function requestEvalCurves(){
+  if(evalCurveCache) return;
+  send('evalList', { kind: '', __id: 'eval' + (++evalCurveSeq) });
+}
 
 /* ===== 指针归属上报 v3（页面拥有一切） =====
    v1 白名单 / v2 黑名单都留了「画布上交还 Java」的口子——而 Java 那条老相机路
@@ -919,22 +972,31 @@ function modalField(label, html){
   return f;
 }
 /* ===== 对话框互斥 =====
-   页面里有 6 张 .modal-mask（新建 / 动作编辑器 / 装备 / 重命名 / 确认 / 动作信息）。
+   页面现在有 8 张 .modal-mask（新建 / 动作编辑器 / 装备 / 重命名 / 确认 / 动作信息 /
+   特效工作区 / 快速创作台），外加教程浮层与命令面板。
    它们以前互不知道对方存在：任何一张没被关掉，就会把之后打开的对话框整个盖住，
    表现出来就是「弹窗看得见、按钮点不动、输入框进不去」，而且日志里查不到任何线索
-   （点击压根没落到按钮上）。所有对话框统一走这里，保证同一时刻只留一张。 */
-var DIALOG_MASK_IDS = ['modalMask', 'confirmModal', 'renameModal', 'groupMetaModal'];
+   （点击压根没落到按钮上）。所有对话框统一走这里，保证同一时刻只留一张。
+   名单不再硬编码 —— 硬编码那份只写了 4 个，导致特效和快速创作台能同时打开叠在一起。
+   改成运行时按选择器枚举，以后新增弹窗只要带 .modal-mask 就自动纳入互斥。 */
+var MODAL_SELECTOR = '.modal-mask, #tutModal, .cmd-palette';
 function showModalLayer(el){
   if(!el) return;
-  for(var i = 0; i < DIALOG_MASK_IDS.length; i++){
-    var m = document.getElementById(DIALOG_MASK_IDS[i]);
-    if(m && m !== el && m.classList.contains('show')){ m.classList.remove('show'); }
-  }
+  document.querySelectorAll(MODAL_SELECTOR).forEach(function(m){
+    if(m !== el && m.classList.contains('show')) m.classList.remove('show');
+  });
   el.classList.add('show');
 
   /* 对话框是全屏遮罩，不管指针停在哪都压在它上面 —— 立刻把指针归属交回 HTML，
      否则确定/取消的左键会被预览视口那套轨道相机吞掉。 */
   __syncPtrOwner();
+}
+/* 状态驱动的弹窗（动作编辑器 / 装备）不能被 renderAll 每次推送都"清场"，
+   否则用户在特效台工作时一次状态刷新就把窗口关了。只在它从隐藏变显示的那一刻互斥。 */
+function showStateModal(el){
+  if(!el || el.classList.contains('show')) return false;
+  showModalLayer(el);
+  return true;
 }
 function openCreateModal(type){
   var m = CREATE_META[type]; if(!m) return;
@@ -1339,7 +1401,7 @@ function addItem(type, id, label, onClick, refs, isActive, isBag, ctxIndex, plac
   d.onclick = onClick;
   d.oncontextmenu = function(e){ e.preventDefault(); if(isBag){ bagTarget = label; showMenu(bagCtx, e); } else { itemTarget = { type: type, id: id, index: (typeof ctxIndex !== 'undefined' ? ctxIndex : undefined) }; showMenu(type === 'scene' ? sceneCtx : type === 'sequence' ? seqCtx : type === 'character' ? charCtx : type === 'camera' ? camCtx : type === 'cameragroup' ? camGroupCtx : itemCtx, e); } };
   /* 自定义鼠标拖拽（CEF 内原生 HTML5 DnD 不可靠，改用 mousedown/move/up） */
-  if(type === 'character' || type === 'entity' || type === 'particle' || type === 'item' || type === 'camera' || type === 'cameragroup'){
+  if(type === 'character' || type === 'entity' || type === 'particle' || type === 'item' || type === 'camera' || type === 'cameragroup' || type === 'audio'){
     d.addEventListener('mousedown', function(e){ if(e.button!==0) return; startCustomDrag(e, type, id); });
   }
   /* 角色右下角 ▾ 展开面板（Phase F） */
@@ -1375,6 +1437,29 @@ function addActorSlotDialog(a){
     buttons: [{ id:'ok', label:'添加', style:'primary' }],
     duration: 0,
     onResult: function(inputs){ if(inputs) send('addActorSlot', Object.assign({ id: a.id }, inputs)); }
+  });
+}
+
+/* 角色定义右键：编辑信息（作者 / 外观）或加挂点。菜单元素在 editor_ui.html，这里只接事件。 */
+function editActorDefDialog(a){
+  dialog({
+    type: 'info',
+    title: '编辑「' + (a.name || '角色') + '」信息',
+    msg: '声明作者与外观类型。作者是谁做的这个角色；外观决定它是否带可更换贴图。',
+    inputs: [
+      { id: 'name', label: '名字', value: a.name || '' },
+      { id: 'author', label: '作者', value: a.author || '' },
+      { id: 'appearanceType', label: '外观', type: 'select', value: a.appearanceType || 'textured',
+        options: [ { value: 'textured', label: '框架 + 可换贴图' }, { value: 'frame', label: '纯框架（无贴图）' } ] }
+    ],
+    buttons: [{ id: 'ok', label: '保存', style: 'primary' }],
+    duration: 0,
+    onResult: function(inputs){
+      if(!inputs) return;
+      if(inputs.author !== (a.author || '')) send('setActorDefMeta', { actorId: a.id, key: 'author', value: inputs.author || '' });
+      if((inputs.appearanceType || 'textured') !== (a.appearanceType || 'textured')) send('setActorDefMeta', { actorId: a.id, key: 'appearanceType', value: inputs.appearanceType || 'textured' });
+      if(inputs.name && inputs.name !== a.name) send('renameActorDef', { id: a.id, name: inputs.name });
+    }
   });
 }
 
@@ -1481,6 +1566,81 @@ function renderAssets(s){
   (s.cameraGroups || []).forEach(function(g){
     addItem('cameragroup', g.id, g.name + S('ae.framesBracket') + g.count + S('bin.camCount') + S('ae.framesClose'), function(){ send('addToCurrent', { type:'cameragroup', id: g.id }); });
   });
+  /* 音频素材来自 <game>/assets/audio/*.ogg|wav，拖到底部音频轨即可放置。 */
+  addGroup('音频（拖到音频轨）');
+  (s.audioAssets || []).forEach(function(a){
+    addItem('audio', a.file, a.name, function(){ toast('把音频拖到底部音频轨即可放置'); });
+  });
+  /* 动作库：普通用户点一张卡片就完成"建角色 → 加动作 → 预览"，不必进动作编辑器、
+     不必写脚本、不必先建通用动作组。脚本/轨迹这类开发者预设由后端标 advanced，
+     折叠进"高级动作"，默认不占普通用户的视线。 */
+  addGroup('动作库 · 点一下即预览');
+  var presets = s.actionPresets || [];
+  var simple = presets.filter(function(p){ return !p.advanced; });
+  var advanced = presets.filter(function(p){ return p.advanced; });
+  /* 老存档/旧 jar 没有 actionPresets 时退化成内置名字，保证卡片区不空、索引仍对应后端。 */
+  if(!presets.length){
+    ['走路','奔跑','空闲','攻击','挥击','破坏方块','放置方块','钓鱼','聊天','命令','丢物品','脚本动作','轨迹动作'].forEach(function(n,i){
+      simple.push({ title:n, icon:i>=11?'code':'character', desc:'', advanced:i>=11 });
+    });
+    advanced = simple.filter(function(p){ return p.advanced; });
+    simple = simple.filter(function(p){ return !p.advanced; });
+  }
+  function actionCard(p, idx){
+    var d = document.createElement('div'); d.className = 'asset-item act-card'; d.dataset.type = 'actcard';
+    d.appendChild(iconImg(p.icon || 'character'));
+    var lab = document.createElement('span'); lab.className = 'lbl'; lab.textContent = p.title; d.appendChild(lab);
+    var sub = document.createElement('div'); sub.className = 'asset-sub'; sub.textContent = p.desc || ''; d.appendChild(sub);
+    d.title = p.title + (p.desc ? ' · ' + p.desc : '') + '（点击直接加到当前角色并预览）';
+    d.onclick = function(){ send('actionQuickAdd', { preset: idx }); };
+    assetList.appendChild(d);
+  }
+  simple.forEach(function(p){ actionCard(p, presets.indexOf(p) >= 0 ? presets.indexOf(p) : simple.indexOf(p)); });
+  if(advanced.length){
+    var adv = document.createElement('div'); adv.className = 'asset-group act-adv-toggle';
+    adv.textContent = '▸ 高级动作（脚本 / 轨迹，开发者）';
+    adv.onclick = function(){
+      var box = adv.nextElementSibling;
+      if(!box) return;
+      var show = box.style.display === 'none';
+      box.style.display = show ? '' : 'none';
+      adv.textContent = (show ? '▾' : '▸') + ' 高级动作（脚本 / 轨迹，开发者）';
+    };
+    assetList.appendChild(adv);
+    var advBox = document.createElement('div'); advBox.style.display = 'none'; assetList.appendChild(advBox);
+    advanced.forEach(function(p){
+      var d = document.createElement('div'); d.className = 'asset-item act-card'; d.dataset.type = 'actcard';
+      d.appendChild(iconImg(p.icon || 'code'));
+      var lab = document.createElement('span'); lab.className = 'lbl'; lab.textContent = p.title; d.appendChild(lab);
+      var sub = document.createElement('div'); sub.className = 'asset-sub'; sub.textContent = p.desc || ''; d.appendChild(sub);
+      var realIdx = presets.indexOf(p) >= 0 ? presets.indexOf(p) : -1;
+      d.onclick = function(){ if(realIdx < 0){ toast('高级动作需要新版后端支持', true); return; } send('actionQuickAdd', { preset: realIdx }); };
+      advBox.appendChild(d);
+    });
+  }
+  /* 曲线库：.eval 曲线/路径资产，点一下把 code 套到当前帧的 easeScript / pathScript。
+     首次渲染异步拉取，回执填入 evalCurveCache 后本函数会被再调一次。 */
+  addGroup('曲线库 · .eval（点一下套用）');
+  if(!evalCurveCache){ requestEvalCurves(); }
+  else if(evalCurveCache.length){
+    evalCurveCache.forEach(function(a){
+      var d = document.createElement('div'); d.className = 'asset-item act-card'; d.dataset.type = 'evalcard';
+      d.appendChild(iconImg(a.kind === 'path' ? 'character' : 'code'));
+      var lab = document.createElement('span'); lab.className = 'lbl'; lab.textContent = a.name || a.id; d.appendChild(lab);
+      var sub = document.createElement('div'); sub.className = 'asset-sub'; sub.textContent = (a.desc || a.kind) + (a.author ? ' · ' + a.author : ''); d.appendChild(sub);
+      d.title = '点一下读取 .eval 源码并套用到当前角色';
+      d.onclick = function(){
+        send('evalRead', { id: a.id, __id: 'evalread' + (++evalCurveSeq) });
+        /* 读取回执由下方 __bbsEvalReadResult 处理，拿到 code 后套用 */
+      };
+      assetList.appendChild(d);
+    });
+  } else {
+    var empty = document.createElement('div'); empty.className = 'asset-sub';
+    empty.textContent = '还没有 .eval 曲线，高级用户可在脚本里另存为曲线';
+    assetList.appendChild(empty);
+  }
+
   addGroup(S('bin.charActions'), function(){
     if(selectedChar == null || selectedChar < 0){ toast(S('bin.hintSelectChar')); return; }
     send('newAction', { index: selectedChar });
@@ -1492,14 +1652,15 @@ function renderAssets(s){
     });
   });
   /* F: 通用动作（ActionGroup）天然出现在素材箱，可拖到角色轨道 / 点击加入当前角色。
-   * 声明了 appliesTo（适用实体/自定义组 id）与 author（作者），本地以可分享格式存档。 */
+   * 声明了 bindSpec（适配哪些角色）与 author（作者），本地以可分享格式存档。 */
   addGroup('通用动作');
   (s.actionGroups || []).forEach(function(g){
     var d = document.createElement('div'); d.className = 'asset-item'; d.dataset.type = 'actgroup';
     d.appendChild(iconImg('group'));
     var s1 = document.createElement('span'); s1.className = 'lbl'; s1.textContent = g.title; d.appendChild(s1);
     var sub = document.createElement('div'); sub.className = 'asset-sub';
-    var scope = (g.appliesTo && g.appliesTo.trim()) ? g.appliesTo : '任意实体';
+    var bs = parseBindSpec(g.bindSpec);
+    var scope = (bs.mode === 'all') ? '全部角色' : ((bs.mode === 'whitelist' ? '限 ' : '除 ') + bs.actors.length + ' 个角色');
     var who = (g.author && g.author.trim()) ? g.author : '未知作者';
     sub.textContent = '适用: ' + scope + ' · 作者: ' + who;
     d.appendChild(sub);
@@ -1508,7 +1669,7 @@ function renderAssets(s){
     d.addEventListener('mousedown', function(e){ if(e.button!==0) return; startCustomDrag(e, 'group', g.id); });
     assetList.appendChild(d);
   });
-  /* BBS-N 自定义资源：一个角色 / 一个物品 = 一个独立文件（bbs-n/act、bbs-n/actthing）。
+  /* Rimeflow 自定义资源：一个角色 / 一个物品 = 一个独立文件（bbs-n/act、bbs-n/actthing）。
      文件里只写"长什么样 + 挂点在哪"，"绑在哪条手"属于项目的配置。 */
   addGroup('自定义角色', function(){
     dialog({
@@ -1517,11 +1678,13 @@ function renderAssets(s){
       msg: '一个角色一个 .bsa 文件（存在 bbs-n/act/）。模型填原版实体 id，例如 minecraft:iron_golem；挂点表（哪条手在哪、什么角度）也在这个文件里声明。',
       inputs: [
         { id: 'name', label: '名字', value: '' },
-        { id: 'model', label: '模型', value: 'minecraft:player' }
+        { id: 'model', label: '模型', value: 'minecraft:player' },
+        { id: 'author', label: '作者', value: '' },
+        { id: 'appearanceType', label: '外观', type: 'select', value: 'textured', options: [ { value: 'textured', label: '框架 + 可换贴图' }, { value: 'frame', label: '纯框架（无贴图）' } ] }
       ],
       buttons: [{ id: 'ok', label: '创建', style: 'primary' }],
       duration: 0,
-      onResult: function(inputs){ if (inputs) { send('createActorDef', { name: inputs.name || '', model: inputs.model || '' }); } }
+      onResult: function(inputs){ if (inputs) { send('createActorDef', { name: inputs.name || '', model: inputs.model || '', author: inputs.author || '', appearanceType: inputs.appearanceType || 'textured' }); } }
     });
   });
   (s.actorDefs || []).forEach(function(a){
@@ -1530,11 +1693,12 @@ function renderAssets(s){
     d.appendChild(iconImg('character'));
     var sA = document.createElement('span'); sA.className = 'lbl'; sA.textContent = a.name; d.appendChild(sA);
     var subA = document.createElement('div'); subA.className = 'asset-sub';
-    subA.textContent = (a.kind || 'bbsactor') + (a.model ? ' · ' + a.model : '');
+    var apLabel = (a.appearanceType === 'frame') ? '纯框架' : '带贴图';
+    subA.textContent = (a.kind || 'bbsactor') + (a.model ? ' · ' + a.model : '') + (a.author ? ' · ' + a.author : '') + ' · ' + apLabel;
     d.appendChild(subA);
     d.onclick = function(){ send('useActorDef', { id: a.id }); };
     d.addEventListener('mousedown', function(e){ if(e.button!==0) return; startCustomDrag(e, 'actordef', a.id); });
-    d.oncontextmenu = function(e){ e.preventDefault(); addActorSlotDialog(a); };
+    d.oncontextmenu = function(e){ e.preventDefault(); window.__actorDefCtxTarget = a; var m = document.getElementById('actorDefCtx'); if(m) showMenu(m, e); };
     assetList.appendChild(d);
   });
   addGroup('自定义物品', function(){
@@ -1586,7 +1750,7 @@ function buildTrackRow(s, tr, pxPerTick){
       else { row.style.setProperty('--track-accent', 'var(--track-char)'); }
       /* F3.2: right-click a placed track to remove it (back to library) or delete
        * the underlying replay. Both key on the stable replay id. */
-      if(tr.kind === 'replay'){ row.oncontextmenu = function(e){ e.preventDefault(); itemTarget = { type: 'character', id: tr.id }; showMenu(trackCtx, e); }; }
+      if(tr.kind === 'replay'){ row.oncontextmenu = function(e){ e.preventDefault(); itemTarget = { type: 'character', id: tr.id }; showMenu(document.getElementById('trackCtx'), e); }; }
       /* 点这一轨（行首名字也算法）= 选中这个角色：预览里出现手柄、轨道整条高亮。
          点剪辑块另有处理（见下面 blk.onclick），所以这里把块与手柄排除掉。 */
       if(tr.kind === 'replay'){
@@ -2223,14 +2387,18 @@ function renderTimeline(s){
     }
   }
 
-  /* ruler */
+  /* ruler —— 布局二次构建/插件换页时节点可能暂缺，缺就跳过这一段，
+     绝不能让一个空引用把整个 renderAll 打断（那会连带新建入口一起失效）。 */
   var ruler = document.getElementById('ruler');
-  ruler.innerHTML = '';
+  if(ruler) ruler.innerHTML = '';
   var tracksEl = document.getElementById('tracks');
+  if(!tracksEl) return;
   var w = tracksEl.clientWidth;
   var pxPerTick = pxPerTickOf(dur, w);
-  for(var t = 0; t <= dur; t += Math.max(1, Math.round(dur / 10))){
-    var sp = document.createElement('span'); sp.style.left = tickToPx(t, pxPerTick) + 'px'; sp.textContent = t; ruler.appendChild(sp);
+  if(ruler){
+    for(var t = 0; t <= dur; t += Math.max(1, Math.round(dur / 10))){
+      var sp = document.createElement('span'); sp.style.left = tickToPx(t, pxPerTick) + 'px'; sp.textContent = t; ruler.appendChild(sp);
+    }
   }
   /* tracks —— 重建前记住横向滚动位置（否则每次重画 scrollLeft 都被清零跳回开头） */
   var tlScroll = tracksEl.scrollLeft;
@@ -2252,8 +2420,23 @@ function renderTimeline(s){
       arow.style.setProperty('--track-accent', '#5a5a60');
       var alab = document.createElement('span'); alab.className = 'track-label'; alab.textContent = S('track.audio');
       arow.appendChild(alab);
-      var ahint = document.createElement('span'); ahint.className = 'track-placeholder'; ahint.textContent = S('track.audioEmpty');
-      arow.appendChild(ahint);
+      var clips = s.audioClips || [];
+      if(!clips.length){
+        var ahint = document.createElement('span'); ahint.className = 'track-placeholder';
+        ahint.textContent = S('track.audioEmpty') + '（把素材箱音频拖到这里）';
+        arow.appendChild(ahint);
+      }
+      clips.forEach(function(ac){
+        var blk = document.createElement('div'); blk.className = 'clip-block kind-audio-clip';
+        blk.dataset.audioId = ac.id;
+        blk.style.left = tickToPx(ac.tick, pxPerTick) + 'px';
+        blk.style.width = Math.max(24, (ac.duration || 1) * pxPerTick) + 'px';
+        blk.textContent = ac.title || ac.file || 'audio';
+        blk.title = '音频：' + (ac.file || '') + '（点击定位 / 右键删除）';
+        blk.onclick = function(e){ e.stopPropagation(); send('setCursor', { tick: ac.tick }); };
+        blk.oncontextmenu = function(e){ e.preventDefault(); e.stopPropagation(); send('audioDeleteClip', { id: ac.id }); };
+        arow.appendChild(blk);
+      });
       tracksEl.appendChild(arow);
     })();
   }
@@ -2364,7 +2547,7 @@ function showTrialWarning(){
   dialog({
     type: 'alert',
     title: '试用版 · 非官方构建',
-    msg: '本版本为 BBS‑NEXT（泠瀑）试用构建，仅供测试，请注意：\n\n' +
+    msg: '本版本为 Rimeflow（泠瀑）试用构建，仅供测试，请注意：\n\n' +
          '· 试用版（Trial）：功能仍在开发中，未达正式发布质量；\n' +
          '· 源代码构建（Source build）：由开发分支直接打包，未经发布流程验证；\n' +
          '· 非官方（Unofficial）：不属于上游 mchorse/bbs-mod 的官方版本；\n' +
@@ -2410,6 +2593,7 @@ function renderAll(){
   projName.textContent = s.project || S('app.title');
   filmName.textContent = s.scene ? (S('film.prefix') + s.scene) : '';
   dirtyMark.className = 'title-dirty' + (s.dirty ? ' show' : '');
+  window.__sbSaveSync && window.__sbSaveSync();
   renderAssets(s);
   applyAssetFilter();
   renderTimeline(s);
@@ -2449,6 +2633,10 @@ function syncSelection(s){
   /* 手柄档位的默认值来自「设置 → 编辑器 → 手柄模式」。用户在视口右上角改过之后，
      同样给 1.5 秒缓冲，免得被还没回传的旧状态弹回去。 */
   var p = s && s.editorPrefs;
+
+  /* 「手柄」总开关：Java 侧 BBSSettings.gizmos 一直在推，但页面从不读取。
+     网页手柄是当前唯一预览路径，必须在这里生效（gizGeo 同时管绘制和拾取）。 */
+  if(p && p.gizmos !== undefined) GLR._gizmosEnabled = !!p.gizmos;
 
   if(p && Date.now() - (GLR._gizmoLocalTs || 0) > 1500){
     if(p.gizmoMode === 0 || p.gizmoMode === 1 || p.gizmoMode === 2 || p.gizmoMode === 3){
@@ -2561,7 +2749,7 @@ function renderActionEditor(s){
   var m = document.getElementById('actionEditor');
   if(!s.actionEditorOpen){ m.classList.remove('show'); return; }
   var ae = s.actionEditor;
-  m.classList.add('show');
+  showStateModal(m);
 
   var sel = document.getElementById('aeChar');
   sel.innerHTML = '';
@@ -2691,6 +2879,28 @@ var actGroupTarget = null;
 var groupMetaMode = 'create';
 var groupMetaId = null;
 
+/* 动作适配角色（bindSpec）解析：{'mode':'all'|'whitelist'|'blacklist','actors':[id...]} */
+function parseBindSpec(json){
+  if(!json) return { mode:'all', actors:[] };
+  try { var o = JSON.parse(json); return { mode: o.mode || 'all', actors: (o.actors || []).slice() }; }
+  catch(e){ return { mode:'all', actors:[] }; }
+}
+/* 把可用角色渲染成勾选列表，按已选集合预勾 */
+function renderBindActors(container, checked){
+  container.innerHTML = '';
+  var opts = (window.bbsState && window.bbsState.actorOptions) || (window.bbsState && window.bbsState.actionEditor && window.bbsState.actionEditor.actorOptions) || [];
+  if(!opts.length){ container.innerHTML = '<div class="insp-empty">暂无可用角色</div>'; return; }
+  opts.forEach(function(a){
+    var lab = document.createElement('label'); lab.className = 'bind-actor'; lab.style.display = 'block';
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = a.id; cb.id = 'gba_' + a.id;
+    cb.checked = checked.indexOf(a.id) >= 0;
+    lab.appendChild(cb);
+    var sp = document.createElement('span'); sp.textContent = a.name + (a.kind ? (' · ' + a.kind) : '');
+    lab.appendChild(sp);
+    container.appendChild(lab);
+  });
+}
+
 function agAddToChar(){
   if(actGroupTarget == null) return;
   if(selectedChar == null || selectedChar < 0){ toast('请先选择角色', true); return; }
@@ -2703,24 +2913,30 @@ function agEditMeta(){
 function openGroupMetaModal(mode, gid){
   groupMetaMode = mode || 'create';
   groupMetaId = gid;
-  var author = '', appliesTo = '';
+  var author = '', bindSpec = '';
   if(groupMetaMode === 'edit' && gid){
     var ae = window.bbsState && window.bbsState.actionEditor;
     var gs = (ae && ae.actionGroups) || [];
-    for(var i = 0; i < gs.length; i++){ if(gs[i].id === gid){ author = gs[i].author || ''; appliesTo = gs[i].appliesTo || ''; break; } }
+    for(var i = 0; i < gs.length; i++){ if(gs[i].id === gid){ author = gs[i].author || ''; bindSpec = gs[i].bindSpec || ''; break; } }
   }
+  var bs = parseBindSpec(bindSpec);
   document.getElementById('groupMetaTitle').textContent = (groupMetaMode === 'edit') ? '编辑动作信息' : '创建动作（声明信息）';
   document.getElementById('gmAuthor').value = author;
-  document.getElementById('gmAppliesTo').value = appliesTo;
+  document.getElementById('gmBindMode').value = bs.mode;
+  renderBindActors(document.getElementById('gmBindActors'), bs.actors);
   showModalLayer(document.getElementById('groupMetaModal'));
   setTimeout(function(){ document.getElementById('gmAuthor').focus(); }, 0);
 }
 function closeGroupMetaModal(){ document.getElementById('groupMetaModal').classList.remove('show'); __syncPtrOwner(); }
 document.getElementById('groupMetaOk').onclick = function(){
   var author = document.getElementById('gmAuthor').value.trim();
-  var appliesTo = document.getElementById('gmAppliesTo').value.trim();
-  if(groupMetaMode === 'create'){ send('composeActionGroup', { author: author, appliesTo: appliesTo }); }
-  else if(groupMetaId){ send('setActionGroupMeta', { id: groupMetaId, author: author, appliesTo: appliesTo }); }
+  var mode = document.getElementById('gmBindMode').value;
+  var actors = [];
+  document.querySelectorAll('#gmBindActors input[type=checkbox]').forEach(function(cb){ if(cb.checked) actors.push(cb.value); });
+  var bs = { mode: mode, actors: actors, parts: [] };
+  var bindSpec = JSON.stringify(bs);
+  if(groupMetaMode === 'create'){ send('composeActionGroup', { author: author, bindSpec: bindSpec }); }
+  else if(groupMetaId){ send('setActionGroupMeta', { id: groupMetaId, author: author, bindSpec: bindSpec }); }
   closeGroupMetaModal();
 };
 document.getElementById('groupMetaCancel').onclick = closeGroupMetaModal;
@@ -2765,7 +2981,7 @@ function renderEquip(s){
   var m = document.getElementById('equipModal');
   if(!s.equip){ m.classList.remove('show'); return; }
   var eq = s.equip;
-  m.classList.add('show');
+  showStateModal(m);
   document.getElementById('eqLabel').textContent = eq.label ? (S('equip.charPrefix') + eq.label) : S('equip.char');
   var body = document.getElementById('eqBody');
   body.innerHTML = '';
@@ -2873,6 +3089,69 @@ function aeRenderAction(right, a, ae){
   fIn.onchange = function(){ send('aeSetFrequency', { ai: a.index, value: parseInt(this.value) || 0 }); };
   right.appendChild(field(S('ae.f.frequency'), fIn));
 
+  /* ===== 动作绑定三段：重复 / 位置 / 曲线 =====
+     动作片段放在角色轨道内部；这三组控件直接改该片段的绑定字段，后端 localTick 真正消费。 */
+  function sectionTitle(t){
+    var h = document.createElement('div'); h.className = 'ae-bind-title'; h.textContent = t;
+    right.appendChild(h);
+  }
+  var hint = document.createElement('div'); hint.className = 'ae-hint';
+  hint.textContent = '绑定只作用于当前角色轨里的这一个动作片段，不影响其它片段。';
+  right.appendChild(hint);
+
+  sectionTitle('重复');
+  var loopIn = numInput(a.loopCount == null ? 0 : a.loopCount, -1, 1);
+  loopIn.title = '0=不循环；-1=持续循环；N=片段内重复 N 次';
+  loopIn.onchange = function(){ send('aeSetLoopCount', { ai: a.index, value: parseInt(this.value) || 0 }); };
+  right.appendChild(field('片段内循环（0/-1/N）', loopIn));
+
+  sectionTitle('曲线');
+  var easeSel = document.createElement('select');
+  [['linear','线性'],['easeIn','渐快'],['easeOut','渐慢'],['easeInOut','渐快渐慢'],['bounce','弹跳'],['script','脚本定义']].forEach(function(p){
+    var o = document.createElement('option'); o.value = p[0]; o.textContent = p[1];
+    if((a.ease || 'linear') === p[0]) o.selected = true;
+    easeSel.appendChild(o);
+  });
+  easeSel.onchange = function(){ send('aeSetEase', { ai: a.index, value: this.value }); };
+  right.appendChild(field('进度曲线', easeSel));
+
+  var easeTip = document.createElement('div'); easeTip.className = 'ae-hint';
+  easeTip.textContent = '留空则用上面的预设曲线；写脚本可自定义"这里怎么缓动"，脚本拿到 t(0~1)/duration/clip，返回 0~1。';
+  right.appendChild(easeTip);
+  var easeTa = document.createElement('textarea'); easeTa.value = a.easeScript || '';
+  easeTa.placeholder = '// 例：前半段慢、后半段快\nreturn t * t;';
+  easeTa.style.minHeight = '64px';
+  right.appendChild(field('缓动脚本', easeTa));
+  var easeSave = document.createElement('button'); easeSave.className = 'btn'; easeSave.textContent = '保存缓动脚本';
+  easeSave.onclick = function(){ send('aeSetEaseScript', { ai: a.index, value: easeTa.value }); };
+  right.appendChild(easeSave);
+
+  sectionTitle('位置绑定');
+  var bindSel = document.createElement('select');
+  [['none','不绑定（用角色关键帧）'],['replay','跟随另一条角色轨'],['bone','跟随本角色骨骼']].forEach(function(p){
+    var o = document.createElement('option'); o.value = p[0]; o.textContent = p[1];
+    if((a.bindMode || 'none') === p[0]) o.selected = true;
+    bindSel.appendChild(o);
+  });
+  bindSel.onchange = function(){ send('aeSetBindMode', { ai: a.index, value: this.value }); };
+  right.appendChild(field('位置来源', bindSel));
+
+  var targetIn = document.createElement('input'); targetIn.type = 'text';
+  targetIn.value = a.bindTarget || ''; targetIn.placeholder = '角色名 / 骨骼名';
+  targetIn.onchange = function(){ send('aeSetBindTarget', { ai: a.index, value: this.value }); };
+  right.appendChild(field('目标', targetIn));
+
+  var offRow = document.createElement('div'); offRow.style.display = 'flex'; offRow.style.gap = '6px';
+  ['x','y','z'].forEach(function(ax){
+    var inp = numInput(a['bind' + ax.toUpperCase()] || 0, null, 0.5);
+    inp.style.width = '60px';
+    inp.onchange = function(){ send('aeSetBindOffset', { ai: a.index, axis: ax, value: parseFloat(this.value) || 0 }); };
+    var w = document.createElement('label'); w.style.flex = '1'; w.style.fontSize = '11px';
+    w.appendChild(document.createTextNode(ax.toUpperCase())); w.appendChild(inp);
+    offRow.appendChild(w);
+  });
+  right.appendChild(field('位置偏移', null)); right.lastChild.appendChild(offRow);
+
   var dur = ae.timelineMax || 0;
   var tkIn = tickInput(a.tick, dur);
   tkIn.onchange = function(){ var v = parseInt(this.value) || 0; if(dur && v > dur) v = dur; this.value = v; send('aeSetTick', { ai: a.index, value: v }); };
@@ -2892,6 +3171,94 @@ function aeRenderAction(right, a, ae){
   var boIn = numInput(a.blendOut, 0, 0.1);
   boIn.onchange = function(){ send('aeSetBlendOut', { ai: a.index, value: parseFloat(this.value) || 0 }); };
   right.appendChild(field(S('ae.f.blendOut'), boIn));
+
+  /* 轨迹动作：旋转轴心/锚点 + 轨迹类型 + 起点终点 + 关键点/脚本。
+     轨迹类型清单来自后端注册表，贡献者注册新类型后这里自动出现，不用改前端。 */
+  if(a.kind === 'path'){
+    right.appendChild(document.createElement('hr'));
+    sectionTitle('旋转轴心 / 锚点');
+    var pTip = document.createElement('div'); pTip.className = 'ae-hint';
+    pTip.textContent = '锚点模式：起点贴到锚点，终点按朝向绕锚点转。轴心也可跟随另一条角色轨。';
+    right.appendChild(pTip);
+
+    var pmSel = document.createElement('select');
+    [['none','不绕轴'],['anchor','绕锚点'],['replay','跟随另一角色'],['custom','自定义轴心坐标']].forEach(function(p){
+      var o = document.createElement('option'); o.value = p[0]; o.textContent = p[1];
+      if((a.pivotMode || 'none') === p[0]) o.selected = true;
+      pmSel.appendChild(o);
+    });
+    pmSel.onchange = function(){ send('aeSetPathField', { ai: a.index, field: 'pivotMode', value: this.value }); };
+    right.appendChild(field('轴心来源', pmSel));
+
+    if(a.pivotMode === 'replay'){
+      var ptIn = document.createElement('input'); ptIn.type = 'text';
+      ptIn.value = a.pivotTarget || ''; ptIn.placeholder = '角色名';
+      ptIn.onchange = function(){ send('aeSetPathField', { ai: a.index, field: 'pivotTarget', value: this.value }); };
+      right.appendChild(field('跟随角色', ptIn));
+    }
+
+    var makeVec = function(title, prefix, vals){
+      var row = document.createElement('div'); row.style.display = 'flex'; row.style.gap = '6px';
+      ['x','y','z'].forEach(function(ax, i){
+        var inp = numInput(vals[i] || 0, null, 0.5); inp.style.width = '64px';
+        inp.onchange = function(){ send('aeSetPathField', { ai: a.index, field: prefix + ax.toUpperCase(), value: parseFloat(this.value) || 0 }); };
+        var w = document.createElement('label'); w.style.flex = '1'; w.style.fontSize = '11px';
+        w.appendChild(document.createTextNode(ax.toUpperCase())); w.appendChild(inp);
+        row.appendChild(w);
+      });
+      right.appendChild(field(title, null)); right.lastChild.appendChild(row);
+    };
+    makeVec('轴心坐标', 'pivot', [a.pivotX, a.pivotY, a.pivotZ]);
+    makeVec('锚点位置', 'anchor', [a.anchorX, a.anchorY, a.anchorZ]);
+
+    sectionTitle('轨迹');
+    var typeSel = document.createElement('select');
+    (ae.pathTypes || []).forEach(function(t){
+      var o = document.createElement('option'); o.value = t.id; o.textContent = t.label;
+      if(t.description) o.title = t.description;
+      if((a.pathType || 'straight') === t.id) o.selected = true;
+      typeSel.appendChild(o);
+    });
+    typeSel.onchange = function(){ send('aeSetPathField', { ai: a.index, field: 'pathType', value: this.value }); };
+    right.appendChild(field('轨迹类型', typeSel));
+
+    makeVec('起点（方块坐标）', 'from', [a.fromX, a.fromY, a.fromZ]);
+    makeVec('终点（方块坐标）', 'to', [a.toX, a.toY, a.toZ]);
+
+    var yawRow = document.createElement('div'); yawRow.style.display = 'flex'; yawRow.style.gap = '6px';
+    [['yawFrom','起始朝向',a.yawFrom],['yawTo','终点朝向',a.yawTo]].forEach(function(p){
+      var inp = numInput(p[2] || 0, null, 15); inp.style.width = '76px';
+      inp.onchange = function(){ send('aeSetPathField', { ai: a.index, field: p[0], value: parseFloat(this.value) || 0 }); };
+      var w = document.createElement('label'); w.style.flex = '1'; w.style.fontSize = '11px';
+      w.appendChild(document.createTextNode(p[1])); w.appendChild(inp); yawRow.appendChild(w);
+    });
+    right.appendChild(field('旋转（度）', null)); right.lastChild.appendChild(yawRow);
+
+    var kTip = document.createElement('div'); kTip.className = 'ae-hint';
+    kTip.textContent = '关键点轨迹用下面的 JSON（tick 是片段局部帧）。录制填入会把角色已录的位置写进来，之后可继续微调。';
+    right.appendChild(kTip);
+    var kTa = document.createElement('textarea'); kTa.value = a.keysJson || '';
+    kTa.placeholder = '[{"tick":0,"x":0,"y":0,"z":0,"yaw":0},{"tick":20,"x":4,"y":0,"z":0,"yaw":0}]';
+    kTa.style.minHeight = '72px';
+    right.appendChild(field('关键点 JSON', kTa));
+    var kBtns = document.createElement('div'); kBtns.style.display = 'flex'; kBtns.style.gap = '6px';
+    var kSave = document.createElement('button'); kSave.className = 'btn'; kSave.textContent = '保存关键点';
+    kSave.onclick = function(){ send('aeSetPathField', { ai: a.index, field: 'keysJson', value: kTa.value }); };
+    var kRec = document.createElement('button'); kRec.className = 'btn ok'; kRec.textContent = '从录制填入';
+    kRec.onclick = function(){ send('aeRecordToPath', { ai: a.index }); };
+    kBtns.appendChild(kSave); kBtns.appendChild(kRec); right.appendChild(kBtns);
+
+    var sTip = document.createElement('div'); sTip.className = 'ae-hint';
+    sTip.textContent = '脚本轨迹：t(0~1)/duration/path/clip 可用，用 path.set(x,y,z,yaw) 或 path.pos(x,y,z) 决定位置。';
+    right.appendChild(sTip);
+    var sTa = document.createElement('textarea'); sTa.value = a.pathScript || '';
+    sTa.placeholder = '// 绕圈示例\nvar a = t * 6.283;\npath.pos(fromX + Math.cos(a)*3, fromY, fromZ + Math.sin(a)*3);';
+    sTa.style.minHeight = '72px';
+    right.appendChild(field('轨迹脚本', sTa));
+    var sSave = document.createElement('button'); sSave.className = 'btn'; sSave.textContent = '保存轨迹脚本';
+    sSave.onclick = function(){ send('aeSetPathField', { ai: a.index, field: 'pathScript', value: sTa.value }); };
+    right.appendChild(sSave);
+  }
 
   if(a.kind === 'locomotion'){
     var seg = document.createElement('div'); seg.className = 'modal-seg';
@@ -2934,6 +3301,20 @@ function aeRenderAction(right, a, ae){
       prIn.onchange = function(){ var v = parseInt(this.value) || 0; if(v > 9) v = 9; this.value = v; send('aeSetActionProp', { ai: a.index, key: 'progress', value: v }); };
       right.appendChild(field(S('ae.f.progress'), prIn));
     }
+  }
+
+  /* 动作组：组内过渡脚本。相邻子动作有空隙时执行，脚本里用 prev/next/gap 决定过渡。 */
+  if(a.kind === 'group'){
+    right.appendChild(document.createElement('hr'));
+    var gh = document.createElement('div'); gh.className = 'ae-hint';
+    gh.textContent = '动作组过渡：相邻子动作之间有空隙时执行下面的脚本。可用 tick / duration / gap / prev / next / actor / player，直接改 actor 位置朝向即可过渡。';
+    right.appendChild(gh);
+    var ta = document.createElement('textarea'); ta.value = a.transitionScript || '';
+    ta.placeholder = '// gap 是空隙帧数；prev/next 是相邻动作\n// 例：在空隙里把角色平滑抬到下一个动作的高度\nvar t = (tick - (prev.tick + prev.duration)) / gap;\nactor.setPos(actor.getX(), prevY + (nextY - prevY) * t, actor.getZ());';
+    right.appendChild(field('组内过渡脚本', ta));
+    var gsv = document.createElement('button'); gsv.className = 'btn ok'; gsv.textContent = '保存过渡脚本';
+    gsv.onclick = function(){ send('aeSetTransitionScript', { ai: a.index, value: ta.value }); };
+    right.appendChild(gsv);
   }
 
   var del = document.createElement('button'); del.className = 'btn'; del.textContent = S('ae.f.deleteAction'); del.style.marginTop = '6px';
@@ -3267,11 +3648,23 @@ function renderAeTracks(ae, tl){
   tl.innerHTML = '';
   var max = ae.timelineMax || 600;
 
+  /* 通用刻度：按总时长选一个"整"步长（1/2/5 × 10^n），保证 4~10 个刻度；
+     所有轨道共用同一把尺，拖动落位与刻度显示不会错位。 */
   var ruler = document.createElement('div'); ruler.className = 'ae-ruler';
-  [0, 0.25, 0.5, 0.75, 1].forEach(function(f){
-    var t = document.createElement('div'); t.className = 'ae-ruler-tick'; t.style.left = (f * 100) + '%';
-    t.textContent = Math.round(f * max); ruler.appendChild(t);
-  });
+  var niceStep = function(span){
+    var raw = span / 6, mag = Math.pow(10, Math.floor(Math.log10(Math.max(1, raw))));
+    var n = raw / mag;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+  };
+  var step = Math.max(1, Math.round(niceStep(max)));
+  for(var tk = 0; tk <= max; tk += step){
+    var t = document.createElement('div'); t.className = 'ae-ruler-tick'; t.style.left = (tk / max * 100) + '%';
+    t.textContent = tk + 'f'; ruler.appendChild(t);
+    if(tk > 0){
+      var grid = document.createElement('div'); grid.className = 'ae-grid-line';
+      grid.style.left = (tk / max * 100) + '%'; ruler.appendChild(grid);
+    }
+  }
   tl.appendChild(ruler);
 
   /* ---- Action lane ---- */
@@ -3328,7 +3721,9 @@ function renderAeTracks(ae, tl){
     var sl = document.createElement('div'); sl.className = 'ae-lane ae-sub-lane';
     var sh = document.createElement('div'); sh.className = 'ae-lane-head'; sh.setAttribute('data-kind','sub');
     sh.textContent = '▾ 子时间轴';
-    sh.title = a.title + (a.appliesTo ? ('　适用: ' + a.appliesTo) : '') + (a.author ? ('　作者: ' + a.author) : '');
+    var ab = parseBindSpec(a.bindSpec);
+    var ascope = (ab.mode === 'all') ? '全部角色' : ((ab.mode === 'whitelist' ? '限 ' : '除 ') + ab.actors.length + ' 个角色');
+    sh.title = a.title + '　适用: ' + ascope + (a.author ? ('　作者: ' + a.author) : '');
     sl.appendChild(sh);
 
     var sb = document.createElement('div'); sb.className = 'ae-lane-body';
@@ -3653,37 +4048,6 @@ function renderAssetDetail(s){
   tog.appendChild(adToggle(S('ae.firstPerson'), fc.fp, function(){ send('aeToggleCharFp'); }));
   tog.appendChild(adToggle(S('ae.shadow'), fc.shadow, function(){ send('aeToggleCharShadow'); }));
   box.appendChild(tog);
-
-  /* 图层属性：混合模式 / 不透明度 / AE 式 Track Matte（蒙版源轨道 + 模式）。
-   * 数据存 lingfeng side-table（不碰 mchorse Replay）。 */
-  if (fc.props)
-  {
-    var pa = document.createElement('div'); pa.className = 'ad-props';
-    pa.style.marginTop = '10px'; pa.style.borderTop = '1px solid var(--c-border)'; pa.style.paddingTop = '8px';
-
-    pa.appendChild(adLabel(S('ae.blendMode')));
-    /* F4: every track property is keyed by the stable replay id (fc.id), never
-     * by list position. Backend setTrackProp resolves the id to the live replay. */
-    pa.appendChild(adSelect(BLEND_MODES, fc.props.blendMode, function(v){ send('setTrackProp', { replayId: fc.id, prop: 'blendMode', value: v }); }));
-
-    var opWrap = document.createElement('div');
-    var opLab = adLabel(S('ae.opacity') + ' ' + Math.round((fc.props.opacity || 1) * 100) + '%');
-    var op = document.createElement('input'); op.type = 'range'; op.min = 0; op.max = 100; op.value = Math.round((fc.props.opacity || 1) * 100); op.style.cssText = 'width:100%;';
-    op.oninput = function(){ opLab.textContent = S('ae.opacity') + ' ' + this.value + '%'; };
-    op.onchange = function(){ send('setTrackProp', { replayId: fc.id, prop: 'opacity', value: String(this.value / 100) }); };
-    opWrap.appendChild(opLab); opWrap.appendChild(op);
-    pa.appendChild(opWrap);
-
-    pa.appendChild(adLabel(S('ae.matteSource')));
-    /* F4.1/S14: matte source lists other tracks only, never self; values are stable replay ids. */
-    var mopts = [{ v: '', t: '(无)' }].concat((s.tracks || []).filter(function(t){ return t.kind === 'replay' && t.id !== fc.id; }).map(function(t){ return { v: t.id, t: (t.label || ('轨道 ' + t.id)) }; }));
-    pa.appendChild(adSelect(mopts, fc.props.matteSource, function(v){ send('setTrackProp', { replayId: fc.id, prop: 'matteSource', value: v }); }));
-
-    pa.appendChild(adLabel(S('ae.matteMode')));
-    pa.appendChild(adSelect(MATTE_MODES, fc.props.matteMode, function(v){ send('setTrackProp', { replayId: fc.id, prop: 'matteMode', value: v }); }));
-
-    box.appendChild(pa);
-  }
 
   var big = document.createElement('button'); big.className = 'kf-add'; big.style.marginTop = '8px'; big.textContent = S('ae.editBig');
   big.onclick = function(){ send('openActionEditor', { index: fc.index }); };
@@ -4041,18 +4405,22 @@ document.addEventListener('keydown', function(e){
 });
 
 /* ===== 教程文档 / 快捷键（模态） ===== */
+/* 这里只列真正接了键盘/鼠标处理器的操作。以前列过 F2 截图、K 打帧、S 吸附、
+   句点解除伪装等，但键盘处理器里根本没有对应分支 —— 照着表按下去没反应，
+   用户只会以为编辑器坏了。需要这些功能请走命令面板（Ctrl+K）或工具条按钮。 */
 var __SHORTCUTS = [
   ['空格', '播放 / 暂停预览'],
   ['Ctrl + K', '打开命令面板（搜索并执行任意命令）'],
+  ['Ctrl + S', '保存当前作品'],
   ['← / →', '播放头逐帧后退 / 前进'],
   ['Home / End', '跳到开头 / 结尾'],
   ['= / -', '时间轴放大 / 缩小'],
   ['M', '在播放头添加时间轴标记'],
-  ['S', '切换吸附（剪辑对齐）'],
-  ['.', '解除伪装（morph）'],
+  ['A', '把选中片段对齐到播放头'],
+  ['Esc', '关掉当前弹窗；没有弹窗时退出编辑器'],
   ['右键素材库', '新建 / 导入素材'],
-  ['F2', '截图导出当前帧'],
-  ['K', '为选中目标添加关键帧'],
+  ['Ctrl + K → 截图导出', '截图当前帧（原 F2 项未接线，已移除）'],
+  ['Ctrl + K → 关键帧', '给选中目标打帧（原 K 项未接线，已移除）'],
   ['拖动素材 → 轨道', '放置剪辑块'],
   ['拖动剪辑块', '移动剪辑（同轨不许重叠，会自动夹到邻居之间）'],
   ['拖剪辑左右边缘', '裁剪起止（最小时长 1 帧）'],
@@ -4086,22 +4454,22 @@ function openTutorial(){
   showTutModal();
 }
 
-function showTutModal(){ var m = document.getElementById('tutModal'); if(m) m.classList.add('show'); }
+function showTutModal(){ showModalLayer(document.getElementById('tutModal')); }
 function hideTutModal(){ var m = document.getElementById('tutModal'); if(m) m.classList.remove('show'); __syncPtrOwner(); }
 
 var TUTORIAL_HTML = ''
   + '<div class="tut-sec">① 进入编辑器与工作区</div>'
   + '<div class="tut-item">编辑器是覆盖在原生 Dashboard 之上的全屏 HTML 界面（基于 MCEF / Chromium），通过 Java↔JS 桥接与游戏世界通信。四大区块：<b>顶栏菜单</b>、<b>左侧资源库</b>、<b>中央预览视口</b>、<b>底部时间轴</b>。</div>'
   + '<div class="tut-sec">② 场景与角色：从资源库新建</div>'
-  + '<div class="tut-item">资源库<b>右键 → 新建 → 场景 / 实体</b>。角色即「无限角色」的一员，可套用形态系统变身任意实体或模型方块。也可导入音频（wav/ogg）、旧版 .bban 动画、图片序列帧。</div>'
+  + '<div class="tut-item">素材箱<b>右键空白处 → 新建项 → 场景 / 角色 / 物品 / 相机</b>；角色右键可编辑信息、加挂点。角色可套用原版实体预设或自建模型方块。动作推荐直接从「动作库」卡片添加，不用先建通用动作组。</div>'
   + '<div class="tut-sec">③ 时间轴剪辑：轨道、剪辑块与播放头</div>'
-  + '<div class="tut-item">对标 Premiere / Blender 的多轨道结构：场景轨道、相机轨道、音频轨道、标记轨道。把素材拖入对应泳道，拖动两端裁剪、拖动中间移动，右键可拆分 / 波纹删除 / 变速。拖动顶部红色播放头逐帧定位。</div>'
-  + '<div class="tut-sec">④ 动作序列与实时预览播放</div>'
-  + '<div class="tut-item">选中<b>已绑定世界</b>的场景，点主视口工具条 <code>▶ 播放</code> 即进入游戏世界并按关键帧实时播放。点 <code>⏸ 暂停</code> 或退出预览即停止释放。</div>'
-  + '<div class="tut-sec">⑤ 关键帧曲线与材质时间轴</div>'
-  + '<div class="tut-item">选中目标按 <code>K</code> 添加关键帧；插值支持线性 / 缓入 / 缓出 / 贝塞尔。材质与模型方块也拥有独立时间轴，可驱动颜色、可见性、形状（如昼夜渐变、物体生长）。</div>'
-  + '<div class="tut-sec">⑥ 导出与渲染</div>'
-  + '<div class="tut-item">菜单<b>文件 → 导出</b>：场景 .scenebbs / 序列 .seqbbs / PNG 序列帧；<b>渲染</b>管理渲染队列与预设；<code>F2</code> 截图当前帧。</div>';
+  + '<div class="tut-item">多轨道结构：角色轨、相机轨、场景属性轨、材质包轨。从素材箱拖角色进泳道即可放剪辑块；拖动块中段移动、拖两端裁剪，<code>Shift+S</code> 在播放头拆分，右键可删除。拖动播放头逐帧定位。目前不支持波纹删除与变速。</div>'
+  + '<div class="tut-sec">④ 动作库与实时预览</div>'
+  + '<div class="tut-item">最快出片：素材箱「动作库」点一张卡片（如「走路」），会自动建动作角色、加动作并开始预览，不用写脚本。点视口或工具条的 <code>▶</code>（或空格键）播放 / 暂停时间轴。</div>'
+  + '<div class="tut-sec">⑤ 关键帧与曲线</div>'
+  + '<div class="tut-item">在检视面板点属性右侧的 ◆ 打帧；变换通道（位置 / 旋转 / 缩放）有曲线编辑器，支持线性 / 缓入 / 缓出 / 贝塞尔。属性轨关键帧只有刻度与数值，没有切线字段。材质包轨道单独放在时间轴首行。</div>'
+  + '<div class="tut-sec">⑥ 导出与保存</div>'
+  + '<div class="tut-item">按 <code>Ctrl+K</code> 打开命令面板，搜「导出」即可选：场景 .scenebbs、序列 .seqbbs、作品包 .zip、动作脚本、OBJ 模型、截图 PNG。视口工具条的相机按钮截图当前帧，导出按钮输出 MP4。按 <code>Ctrl+S</code> 保存作品。</div>';
 
 /* 将 3D 视口（#mainViewport）在浏览器全屏坐标系下的矩形上报给 Java 端，
  * 供两处使用：①「预览时拖动视口旋转相机」的指针命中判定 + 动作编辑器 PiP 画布；
@@ -4127,16 +4495,6 @@ function adToggle(labelText, checked, onchange){
   w.appendChild(cb); w.appendChild(sp);
   return w;
 }
-var BLEND_MODES = ['normal','multiply','screen','overlay','darken','lighten','color_dodge','color_burn','hard_light','soft_light','difference','exclusion'].map(function(m){ return { v: m, t: m }; });
-var MATTE_MODES = ['alpha','alphaInv','luma','lumaInv'].map(function(m){ return { v: m, t: m }; });
-function adLabel(t){ var d = document.createElement('div'); d.className = 'ad-label'; d.textContent = t; d.style.margin = '8px 0 3px'; d.style.color = 'var(--c-text-3)'; d.style.fontSize = '11px'; return d; }
-function adSelect(options, current, onchange){
-  var s = document.createElement('select'); s.style.cssText = 'width:100%;background:var(--c-bg-app);color:var(--c-text);border:1px solid var(--c-border);border-radius:3px;padding:3px;font-size:12px;';
-  options.forEach(function(o){ var op = document.createElement('option'); op.value = o.v; op.textContent = o.t; if (o.v === current) op.selected = true; s.appendChild(op); });
-  s.onchange = function(){ onchange(this.value); };
-  return s;
-}
-
 /* B1: 播放器工具栏播放按钮高亮 */
 function renderViewportToolbar(s){
   var p = document.getElementById('vpPlay');
@@ -4189,19 +4547,28 @@ function escAttr(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').rep
 function escHtml(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 function openAeNewMenu(){
-  var M = [
-    [S('ae.preset.walk'),'locomotion','walk'],[S('ae.preset.run'),'locomotion','run'],[S('ae.preset.idle'),'locomotion','idle'],
-    [S('ae.preset.attack'),'attack',null],[S('ae.preset.swipe'),'swipe',null],[S('ae.preset.break_block'),'break_block',null],[S('ae.preset.place_block'),'place_block',null],
-    [S('ae.preset.fishing'),'use_item','fishing_rod'],[S('ae.preset.chat'),'chat',null],[S('ae.preset.command'),'command',null],[S('ae.preset.drop_item'),'drop_item',null],
-    [S('ae.preset.script'),'script',null]
-  ];
+  /* 预设清单来自后端 s.actionPresets（与动作库卡片同源）；旧后端退回内置顺序。 */
+  var P = (window.bbsState && window.bbsState.actionPresets) || [];
+  if(!P.length){
+    ['走路','奔跑','空闲','攻击','挥击','破坏方块','放置方块','钓鱼','聊天','命令','丢物品','脚本动作','轨迹动作'].forEach(function(n){
+      P.push({ title:n, advanced:false });
+    });
+    P[11].advanced = true; P[12].advanced = true;
+  }
   var popup = document.createElement('div'); popup.className = 'context-menu'; popup.style.display = 'block';
   popup.style.left = '330px'; popup.style.top = '120px';
-  M.forEach(function(p){
-    var it = document.createElement('div'); it.className = 'ctx-main-item'; it.textContent = p[0];
-    it.onclick = function(e){ e.stopPropagation(); popup.remove(); send('aeCreateAction', { preset: M.indexOf(p) }); };
+  function addEntry(idx, p, indent){
+    var it = document.createElement('div'); it.className = 'ctx-main-item';
+    it.textContent = (indent ? '  ' : '') + p.title;
+    it.onclick = function(e){ e.stopPropagation(); popup.remove(); send('aeCreateAction', { preset: idx }); };
     popup.appendChild(it);
-  });
+  }
+  P.forEach(function(p, idx){ if(!p.advanced) addEntry(idx, p, false); });
+  if(P.some(function(p){ return p.advanced; })){
+    var head = document.createElement('div'); head.className = 'ctx-sep'; head.textContent = '高级（开发者）';
+    popup.appendChild(head);
+    P.forEach(function(p, idx){ if(p.advanced) addEntry(idx, p, true); });
+  }
   document.body.appendChild(popup);
   setTimeout(function(){ document.addEventListener('click', function h(){ popup.remove(); document.removeEventListener('click', h); }); }, 0);
 }
@@ -4219,11 +4586,12 @@ function showMenu(menu, e){
     if(e.clientY + h > window.innerHeight) menu.style.top = Math.max(4, window.innerHeight - h - 4) + 'px';
   }
 }
-function hideMenus(){ [assetCtx, clipCtx, itemCtx, bagCtx, charCtx, camCtx, camGroupCtx, clipGroupCtx, charPanel, sceneCtx, seqCtx].forEach(function(m){ m.style.display = 'none'; }); }
+function hideMenus(){ [assetCtx, clipCtx, itemCtx, bagCtx, charCtx, camCtx, camGroupCtx, clipGroupCtx, document.getElementById('trackCtx'), charPanel, sceneCtx, seqCtx, document.getElementById('actorDefCtx')].forEach(function(m){ if(m) m.style.display = 'none'; }); }
 document.addEventListener('click', hideMenus);
 /* A6: 右键别处也自动关闭已打开的右键菜单（捕获阶段：先关，再由元素处理器重开新菜单） */
 document.addEventListener('contextmenu', hideMenus, true);
-[assetCtx, clipCtx, itemCtx, bagCtx, charCtx, camCtx, camGroupCtx, clipGroupCtx, charPanel, sceneCtx, seqCtx].forEach(function(m){
+[assetCtx, clipCtx, itemCtx, bagCtx, charCtx, camCtx, camGroupCtx, clipGroupCtx, document.getElementById('trackCtx'), charPanel, sceneCtx, seqCtx, document.getElementById('actorDefCtx')].forEach(function(m){
+  if(!m) return;
   m.querySelectorAll('.ctx-main-item, .menu-item').forEach(function(it){
     it.onclick = function(e){
       e.stopPropagation();
@@ -4286,6 +4654,23 @@ document.addEventListener('contextmenu', hideMenus, true);
     };
   });
 });
+
+/* 角色定义右键菜单（actorDefCtx）：专用处理器，避免被通用 send(a,p) 误派发。 */
+(function(){
+  var m = document.getElementById('actorDefCtx');
+  if(!m) return;
+  m.querySelectorAll('.menu-item').forEach(function(it){
+    it.onclick = function(e){
+      e.stopPropagation();
+      hideMenus();
+      var a = window.__actorDefCtxTarget;
+      if(!a) return;
+      var act = it.getAttribute('data-act');
+      if(act === 'info') editActorDefDialog(a);
+      else if(act === 'slot') addActorSlotDialog(a);
+    };
+  });
+})();
 
 /* ----- 顶部/工具按钮 ----- */
 btnSave.onclick = function(){ send('save'); };
@@ -4363,7 +4748,7 @@ btnCollapse.onclick = function(){ applyAssetCollapsed(!assetBox.classList.contai
 /* ----- B1: 播放器工具栏 ----- */
 document.getElementById('vpPlay').onclick = function(){ send('togglePlay'); };document.getElementById('vpToStart').onclick = function(){ send('setCursor', { tick: 0 }); };
 document.getElementById('vpToEnd').onclick = function(){ var s = window.bbsState || {}; send('setCursor', { tick: s.duration || 0 }); };
-document.getElementById('vpShot').onclick = function(){ send('screenshot'); };
+document.getElementById('vpShot').onclick = function(){ window.bbsCapturePreview && window.bbsCapturePreview(); };
   /* 相机复位按钮：默认视角。相机只是「镜头」—— 取景/构图是用户拖出来的，
      不做成自动按钮，免得把镜头和内容框选混成一件事。 */
   (function(){ var b = document.getElementById('vpCamReset'); if(b) b.onclick = function(){
@@ -4588,14 +4973,26 @@ function fmtTimecode(frames, fps){
   return pad(h) + ':' + pad(m) + ':' + pad(s) + ':' + pad(f);
 }
 
-/* 自动保存指示：每次 send 触发“保存中…”脉冲，700ms 后恢复“自动保存” */
+/* 保存指示：跟随真实 dirty 状态。"自动保存"这个说法是假的 —— 项目只在按
+   保存 / Ctrl+S 时写盘，所以这里显示"未保存更改"或"已保存"，不再误导。 */
 window.__sbSaveFlash = function(){
   var el = document.getElementById('sbSave'); if(!el) return;
   var txt = document.getElementById('sbSaveTxt');
   el.classList.add('saving');
   if(txt) txt.textContent = '保存中…';
   clearTimeout(window.__sbSaveT);
-  window.__sbSaveT = setTimeout(function(){ el.classList.remove('saving'); if(txt) txt.textContent = '自动保存'; }, 700);
+  window.__sbSaveT = setTimeout(function(){
+    el.classList.remove('saving');
+    window.__sbSaveSync && window.__sbSaveSync();
+  }, 700);
+};
+window.__sbSaveSync = function(){
+  var txt = document.getElementById('sbSaveTxt'); if(!txt) return;
+  var el = document.getElementById('sbSave');
+  if(el && el.classList.contains('saving')) return;   /* 保存脉冲期间不覆盖文案 */
+  var s = window.bbsState || {};
+  txt.textContent = s.dirty ? '未保存更改' : '已保存';
+  if(el) el.classList.toggle('dirty', !!s.dirty);
 };
 
 /* 时间轴标记：持久化在后端 Film.markers（刷新页面 / 重开项目后保留，随 .bbb 项目文件走）。
@@ -4712,7 +5109,17 @@ var BBS_COMMANDS = [
   { label:'手柄：关闭', ico:'–', kw:'gizmo off none 手柄 关闭', run:function(){ window.gizmoSetMode(0); } },
   { label:'删除选中剪辑', ico:'🗑', kw:'delete 删除剪辑', sub:'Del', run:function(){ send('clipOp', { op:'delete', index:-1 }); } },
   { label:'新建序列', ico:'＋', kw:'sequence 序列', run:function(){ openCreateModal('newSequence'); } },
-  { label:'截图导出', ico:'📷', kw:'screenshot 截图', run:function(){ send('screenshot'); } },
+  { label:'截图导出', ico:'📷', kw:'screenshot 截图', run:function(){ window.bbsCapturePreview && window.bbsCapturePreview(); } },
+  { label:'导出 3D 模型（OBJ + MTL）', ico:'◈', kw:'model obj mesh 3d 模型 导出', run:function(){ window.bbsExportModel && window.bbsExportModel({ name:'bbs_model' }); } },
+  { label:'导出视频并转 GIF', ico:'⧖', kw:'gif export ffmpeg 动图', run:function(){
+      var s = window.bbsState || {};
+      if(window.bbsExportVideo) window.bbsExportVideo({ fps:20, from:0, to:(s.duration||120), name:'bbs_gif', gif:true,
+        width:(GLR.canvas ? GLR.canvas.width : 0) || 960, height:(GLR.canvas ? GLR.canvas.height : 0) || 540 });
+    } },
+  { label:'导出场景文档（.scenebbs）', ico:'▤', kw:'scene export 场景 导出', run:function(){ send('exportProjectDoc', { kind:'scene' }); } },
+  { label:'导出序列文档（.seqbbs）', ico:'▤', kw:'sequence export 序列 导出', run:function(){ send('exportProjectDoc', { kind:'sequence' }); } },
+  { label:'导出作品包（.zip）', ico:'▣', kw:'workpackage package zip 作品包 导出', run:function(){ send('workPackageExport', { name:'bbs_package' }); } },
+  { label:'导入作品包（.zip）', ico:'▣', kw:'workpackage package zip 作品包 导入', run:function(){ send('workPackageList'); } },
   { label:'添加时间轴标记', ico:'★', kw:'marker 标记', sub:'M', run:function(){ addMarker(); } },
   { label:'放大时间轴', ico:'🔍', kw:'zoom in 放大', sub:'=', run:function(){ pxPerTickScale=zoomClamp(pxPerTickScale*1.25); renderTimeline(window.bbsState); updateZoomLabel(); } },
   { label:'缩小时间轴', ico:'🔍', kw:'zoom out 缩小', sub:'-', run:function(){ pxPerTickScale=zoomClamp(pxPerTickScale/1.25); renderTimeline(window.bbsState); updateZoomLabel(); } },
@@ -4730,7 +5137,7 @@ var BBS_COMMANDS = [
 var __cpIdx = 0;
 function openCmdPalette(){
   var p = document.getElementById('cmdPalette'); if(!p) return;
-  p.classList.add('show');
+  showModalLayer(p);
   var i = document.getElementById('cpInput'); if(i){ i.value=''; i.focus(); }
   __cpIdx = 0; renderCmdList('');
 }
@@ -5340,7 +5747,14 @@ function withinRect(el,x,y){ if(!el) return false; var r=el.getBoundingClientRec
 function moveGhost(e){ if(customDrag&&customDrag.ghost){ customDrag.ghost.style.left=(e.clientX+10)+'px'; customDrag.ghost.style.top=(e.clientY+10)+'px'; if(Math.abs(e.clientX-customDrag.sx)+Math.abs(e.clientY-customDrag.sy)>4) customDrag.moved=true; } var vp=document.getElementById('mainViewport'); if(vp) vp.classList.toggle('drag-over', withinRect(vp,e.clientX,e.clientY)); updateDropHighlight(e); }
 function startCustomDrag(e,type,id){ if(e.button!==0) return; customDrag={type:type,id:id,sx:e.clientX,sy:e.clientY,moved:false}; var g=document.createElement('div'); g.textContent=type+' #'+id; g.style.cssText='position:fixed;pointer-events:none;z-index:99999;background:#2367ac;color:#fff;padding:4px 8px;border-radius:3px;font-size:12px;'; document.body.appendChild(g); customDrag.ghost=g; moveGhost(e); e.preventDefault(); }
 document.addEventListener('mousemove', function(e){ if(customDrag){ moveGhost(e); } });
-document.addEventListener('mouseup', function(e){ if(!customDrag) return; var type=customDrag.type, id=customDrag.id, moved=customDrag.moved; if(customDrag.ghost) customDrag.ghost.remove(); var vp=document.getElementById('mainViewport'); if(vp) vp.classList.remove('drag-over'); customDrag=null; clearDropHighlights(); hideTrackPreview(); if(!moved) return; /* 纯点击：交给素材项自身 onclick，避免误报 */ var s=window.bbsState||{}; var tr=document.getElementById('tracks'); if(withinRect(vp,e.clientX,e.clientY)){ if(type==='group'){ toast(S('toast.dragGroupToAction'), true); } else { if(type==='character'){ selectedChar=replayIndexById(id); } send('addToCurrent',{type:type,id:id}); toast(S('toast.addedScene')+type+' #'+id); } } else if(withinRect(tr,e.clientX,e.clientY)){ var tgt=resolveTargetTrack(e.clientY); var dur=s.duration||0, w=tr.clientWidth, px=pxPerTickOf(dur,w); var x=e.clientX-tr.getBoundingClientRect().left; var tick=Math.max(0,Math.round(pxToTick(x, px))); if(!isFinite(tick)) tick=0; var tgtId=(tgt?tgt.replayId:''); if(type==='audio'){ toast(S('toast.audioNotYet'), true); } else if(type==='camera'){ if(!tgt||tgt.kind!=='camera'){ toast(S('toast.cameraToCameraTrack'), true); } else { send('dropCamera',{id:id,tick:tick}); toast(S('toast.cameraTimeline')+id+' @ tick '+tick); } } else if(type==='group'){ if(!tgt||tgt.kind!=='replay'){ toast(S('toast.dropGroupToAction'), true); } else { send('addActionGroup',{id:id, replayId:tgtId, tick:tick}); toast(S('toast.groupTimeline')+id); } } else if(type==='character'||type==='entity'||type==='particle'||type==='item'){ /* 必剪手感：拖到两个图层之间 → 在那个间隙新建/插入轨（落点由 resolveDropBefore 决定） */ var before = resolveDropBefore(e.clientY); var placed=(s.tracks||[]).some(function(t){ return t.kind==='replay' && t.id===id; }); if(placed){ send('dropActor',{replayId:id, targetReplayId:before}); } else { send('placeActor',{replayId:id, targetReplayId:before}); } toast(S('toast.placeReorder')+type+' #'+id); } else if(type==='actordef'){ send('useActorDef', { id: id }); } else if(type==='itemdef'){ send('useItemDef', { id: id }); } else if(type==='replay'){ if(!tgt||tgt.kind!=='replay'){ toast(S('toast.trackToCharTrack'), true); } else { send('reorderTrack', { replayId:id, targetReplayId:tgtId }); toast(S('toast.reorderTrack')+type+' #'+id); } } else { toast(S('toast.invalidDragType'), true); } } else { toast(S('toast.invalidPosition'), true); } });
+document.addEventListener('mouseup', function(e){ if(!customDrag) return; var type=customDrag.type, id=customDrag.id, moved=customDrag.moved; if(customDrag.ghost) customDrag.ghost.remove(); var vp=document.getElementById('mainViewport'); if(vp) vp.classList.remove('drag-over'); customDrag=null; clearDropHighlights(); hideTrackPreview(); if(!moved) return; /* 纯点击：交给素材项自身 onclick，避免误报 */ var s=window.bbsState||{}; var tr=document.getElementById('tracks'); if(withinRect(vp,e.clientX,e.clientY)){ if(type==='group'){ toast(S('toast.dragGroupToAction'), true); } else { if(type==='character'){ selectedChar=replayIndexById(id); } send('addToCurrent',{type:type,id:id}); toast(S('toast.addedScene')+type+' #'+id); } } else if(withinRect(tr,e.clientX,e.clientY)){ var tgt=resolveTargetTrack(e.clientY); var dur=s.duration||0, w=tr.clientWidth, px=pxPerTickOf(dur,w); var x=e.clientX-tr.getBoundingClientRect().left; var tick=Math.max(0,Math.round(pxToTick(x, px))); if(!isFinite(tick)) tick=0; var tgtId=(tgt?tgt.replayId:''); if(type==='audio'){
+      if(!tgt || tgt.kind!=='audio'){ toast('请拖到底部音频轨', true); }
+      else {
+        var adur = Math.min(1200, Math.max(20, (s.duration || 120) - tick));
+        send('audioAddClip', { file:id, tick:tick, duration:adur });
+        toast('已添加音频 ' + id + ' @ tick ' + tick);
+      }
+    } else if(type==='camera'){ if(!tgt||tgt.kind!=='camera'){ toast(S('toast.cameraToCameraTrack'), true); } else { send('dropCamera',{id:id,tick:tick}); toast(S('toast.cameraTimeline')+id+' @ tick '+tick); } } else if(type==='group'){ if(!tgt||tgt.kind!=='replay'){ toast(S('toast.dropGroupToAction'), true); } else { send('addActionGroup',{id:id, replayId:tgtId, tick:tick}); toast(S('toast.groupTimeline')+id); } } else if(type==='character'||type==='entity'||type==='particle'||type==='item'){ /* 必剪手感：拖到两个图层之间 → 在那个间隙新建/插入轨（落点由 resolveDropBefore 决定） */ var before = resolveDropBefore(e.clientY); var placed=(s.tracks||[]).some(function(t){ return t.kind==='replay' && t.id===id; }); if(placed){ send('dropActor',{replayId:id, targetReplayId:before}); } else { send('placeActor',{replayId:id, targetReplayId:before}); } toast(S('toast.placeReorder')+type+' #'+id); } else if(type==='actordef'){ send('useActorDef', { id: id }); } else if(type==='itemdef'){ send('useItemDef', { id: id }); } else if(type==='replay'){ if(!tgt||tgt.kind!=='replay'){ toast(S('toast.trackToCharTrack'), true); } else { send('reorderTrack', { replayId:id, targetReplayId:tgtId }); toast(S('toast.reorderTrack')+type+' #'+id); } } else { toast(S('toast.invalidDragType'), true); } } else { toast(S('toast.invalidPosition'), true); } });
 
 /* 空格键播放/暂停 */
 document.addEventListener('keydown', function(e){
@@ -5579,7 +5993,9 @@ var GLR = { gl:null, canvas:null, models:[], blocks:[], world:[],
    - 函数足够多 + 允许直接注入任意代码（inject），让插件能植入任何逻辑。 */
 window.BBS = {
   plugins:[],
-  /* 事件钩子：frame(每帧) / sun / lighting / preDraw / postDraw / finalize / transform */
+  /* 事件钩子：frame(每帧) / sun / lighting / finalize 由 draw() 每帧触发。
+     preDraw/postDraw 因直接碰裸 GL 会破坏 three.js 帧缓冲状态，已停用；
+     transform 由 GLR3.frame 内部处理，暂不开放。 */
   _hooks:{},
   on:function(ev, cb){ (this._hooks[ev]||(this._hooks[ev]=[])).push(cb); return this; },
   _fire:function(ev, a){ var hs=this._hooks[ev]; if(hs) hs.forEach(function(cb){ try{cb(a);}catch(e){console.error('[BBS]',ev,e);} }); },
@@ -5627,7 +6043,7 @@ GLR._glslDirty = true;
   BBS.pluginPages = [];
   BBS.effects = [];
   BBS.pluginTex = {};
-  BBS.emitters = [];      /* {eff, x,y,z, accum} 每个发射器挂一个特效定义 */
+  BBS.emitters = [];      /* {eff, x,y,z, accum, ri} ri=绑定角色下标(-1=世界坐标)，发射点每帧跟随角色 */
   BBS.particles = [];     /* {x,y,z,vx,vy,vz,life,max,size,col,tex} */
   BBS.activeEffect = null;
 
@@ -5717,15 +6133,29 @@ GLR._glslDirty = true;
     if(!panel) return;
     var parts = BBS.effects.filter(function(e){ return e.kind !== 'potion'; });
     var potions = BBS.effects.filter(function(e){ return e.kind === 'potion'; });
-    var h = '<div class="pv-sec">粒子特效（选中后挂在选中角色上，参数可调）</div>';
+    var h = '<div class="pv-sec">粒子特效（点一下绑定到当前选中角色，角色动特效跟着动）</div>';
     h += parts.map(pill).join('');
     h += '<div class="pv-sec">药水效果</div>';
     h += potions.map(pill).join('');
-    h += '<div class="pv-sec">正在跑的特效：' + BBS.emitters.length
+    var byActor = {};
+    BBS.emitters.forEach(function(em){
+      var k = (em.ri === undefined || em.ri < 0) ? '世界' : ('角色 #' + em.ri);
+      byActor[k] = (byActor[k] || 0) + 1;
+    });
+    var summary = Object.keys(byActor).map(function(k){ return k + ' ×' + byActor[k]; }).join('，') || '无';
+    h += '<div class="pv-sec">正在跑的特效：' + summary
+       + ' &nbsp;<button class="pv-btn" id="pvClearActor">只清当前角色</button>'
        + ' &nbsp;<button class="pv-btn" id="pvClear">全部清掉</button></div>';
     listEl.innerHTML = h;
+    var clearActor = document.getElementById('pvClearActor');
+    if(clearActor) clearActor.onclick = function(){
+      var ri = (typeof GLR.selected === 'number' && GLR.selected >= 0) ? GLR.selected : -1;
+      BBS.emitters = BBS.emitters.filter(function(em){ return em.ri !== ri; });
+      BBS.particles = BBS.particles.filter(function(p){ return p.ri !== ri; });
+      renderPluginUI();
+    };
     var clear = document.getElementById('pvClear');
-    if(clear) clear.onclick = function(){ BBS.emitters = []; BBS.activeEffect = null; renderPluginUI(); };
+    if(clear) clear.onclick = function(){ BBS.emitters = []; BBS.particles = []; BBS.activeEffect = null; renderPluginUI(); };
     listEl.querySelectorAll('[data-fx]').forEach(function(el){
       el.onclick = function(){ pickEffect(el.getAttribute('data-fx')); };
     });
@@ -5740,21 +6170,36 @@ GLR._glslDirty = true;
          + (e.plugin ? ' <small style="opacity:.6">' + e.plugin + '</small>' : '') + '</span>';
   }
 
+  function emitterPos(ri){
+    var pos = [0,0,0];
+    if(typeof ri === 'number' && ri >= 0){
+      var t = GLR._transforms[ri] || (GLR.models && GLR.models[ri]);
+      if(t && t.px !== undefined) pos = [t.px, t.py + 1.0, t.pz];
+    }
+    return pos;
+  }
   function pickEffect(id){
     var e = null;
     for(var i=0;i<BBS.effects.length;i++) if(BBS.effects[i].id===id) e = BBS.effects[i];
     if(!e) return;
     BBS.activeEffect = e;
-    /* 挂到选中角色（有的话）身上，否则挂在原点 */
-    var pos = [0,0,0];
-    if(GLR.selected >= 0){
-      var t = GLR._transforms[GLR.selected] || GLR.models[GLR.selected];
-      if(t && t.px!==undefined) pos = [t.px, t.py+1.0, t.pz];
-    }
-    BBS.emitters.push({ eff:e, x:pos[0], y:pos[1], z:pos[2], accum:0 });
-    toast('特效：' + label(e));
+    /* 绑定选中角色：ri 记进发射器，渲染每帧按该角色当前位置重算发射点，角色动特效跟着动。 */
+    var ri = (typeof GLR.selected === 'number' && GLR.selected >= 0) ? GLR.selected : -1;
+    var pos = emitterPos(ri);
+    BBS.emitters.push({ eff:e, x:pos[0], y:pos[1], z:pos[2], accum:0, ri:ri });
+    toast('特效：' + label(e) + (ri >= 0 ? '（绑定角色 #' + ri + '）' : '（世界坐标）'));
     renderPluginUI();
   }
+  /* 给指定角色单独挂特效：供面板与插件脚本调用，不依赖当前选中状态。 */
+  BBS.bindEffectToActor = function(id, ri){
+    var e = null;
+    for(var i=0;i<BBS.effects.length;i++) if(BBS.effects[i].id===id) e = BBS.effects[i];
+    if(!e) return false;
+    var pos = emitterPos(ri);
+    BBS.emitters.push({ eff:e, x:pos[0], y:pos[1], z:pos[2], accum:0, ri:ri });
+    renderPluginUI();
+    return true;
+  };
 
   function renderParams(){
     var e = BBS.activeEffect;
@@ -5866,218 +6311,6 @@ GLR._glslDirty = true;
     return host;
   }
 
-  /* ---------------- 粒子：模拟 + billboard 渲染 ---------------- */
-  var pvProg=null, pvL=null, pvBuf=null, pvVerts=[];
-  var pvProgInst=null, pvLInst=null, pvQuadBuf=null, pvInstBuf=null, pvInstData=null, pvExt=null, pvExtChecked=false;
-
-  /* CPU 展开版：每帧在 CPU 侧把 billboard 四角算好再上传，一次 drawArrays。 */
-  var PV_VS = 'attribute vec3 aPos;attribute vec2 aUV;attribute vec4 aCol;uniform mat4 uProj,uView;'
-    + 'varying vec2 vUV;varying vec4 vCol;void main(){vUV=aUV;vCol=aCol;gl_Position=uProj*uView*vec4(aPos,1.0);}';
-
-  /* GPU 展开版：每粒子只写 中心/大小/颜色 一组属性，四角与朝向全在顶点着色器里算。
-     WebGL1 靠 ANGLE_instanced_arrays —— CPU 每帧写的 float 从 6×9=54 降到 8。 */
-  var PV_INST_VS = 'attribute vec2 aCorner;attribute vec2 aUV;attribute vec3 aCenter;attribute float aSize;'
-    + 'attribute vec4 aColor;uniform mat4 uProj,uView;uniform vec3 uRight,uUp;'
-    + 'varying vec2 vUV;varying vec4 vCol;void main(){vUV=aUV;vCol=aColor;'
-    + 'vec3 w=aCenter+uRight*aCorner.x*aSize+uUp*aCorner.y*aSize;gl_Position=uProj*uView*vec4(w,1.0);}';
-
-  var PV_FS = 'precision mediump float;varying vec2 vUV;varying vec4 vCol;uniform sampler2D uTex;uniform float uHasTex;'
-    + 'void main(){vec4 c=vCol;if(uHasTex>0.5){c*=texture2D(uTex,vUV);}'
-    + 'else{float d=length(vUV-0.5)*2.0;c.a*=smoothstep(1.0,0.2,d);}'
-    + 'if(c.a<0.01)discard;gl_FragColor=c;}';
-
-  /* 四边形角 + UV（6 个顶点 = 两个三角形），instanced 路径复用同一份静态数据 */
-  var PV_CORNERS = new Float32Array([
-    -1,-1, 0,1,   1,-1, 1,1,   1,1, 1,0,
-    -1,-1, 0,1,   1,1, 1,0,   -1,1, 0,0 ]);
-
-  function ensurePv(){
-    if(pvProg) return;
-    pvProg = prog(PV_VS, PV_FS);
-    pvL = {pos:gl.getAttribLocation(pvProg,'aPos'),uv:gl.getAttribLocation(pvProg,'aUV'),col:gl.getAttribLocation(pvProg,'aCol'),
-           proj:gl.getUniformLocation(pvProg,'uProj'),view:gl.getUniformLocation(pvProg,'uView'),
-           tex:gl.getUniformLocation(pvProg,'uTex'),hasTex:gl.getUniformLocation(pvProg,'uHasTex')};
-    pvBuf = gl.createBuffer();
-
-    if(!pvExtChecked){
-      pvExtChecked = true;
-      pvExt = gl.getExtension('ANGLE_instanced_arrays');
-    }
-    if(pvExt && !pvProgInst){
-      pvProgInst = prog(PV_INST_VS, PV_FS);
-      pvLInst = {corner:gl.getAttribLocation(pvProgInst,'aCorner'),uv:gl.getAttribLocation(pvProgInst,'aUV'),
-                 center:gl.getAttribLocation(pvProgInst,'aCenter'),size:gl.getAttribLocation(pvProgInst,'aSize'),
-                 color:gl.getAttribLocation(pvProgInst,'aColor'),
-                 proj:gl.getUniformLocation(pvProgInst,'uProj'),view:gl.getUniformLocation(pvProgInst,'uView'),
-                 right:gl.getUniformLocation(pvProgInst,'uRight'),up:gl.getUniformLocation(pvProgInst,'uUp'),
-                 tex:gl.getUniformLocation(pvProgInst,'uTex'),hasTex:gl.getUniformLocation(pvProgInst,'uHasTex')};
-      pvQuadBuf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, pvQuadBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, PV_CORNERS, gl.STATIC_DRAW);
-      pvInstBuf = gl.createBuffer();
-    }
-  }
-
-  function rand(a,b){ return a + Math.random()*(b-a); }
-
-  /* dt 单位是秒；life/size 用 tick 记（20 tick = 1 秒） */
-  function stepParticles(dt){
-    if(!dt) return;
-    var em = BBS.emitters, out = BBS.particles, i;
-    for(i=0;i<em.length;i++){
-      var e = em[i].eff;
-      var perSec = (e.count||10) * (e.kind==='potion' ? 0.6 : 4);
-      em[i].accum += dt * perSec;
-      while(em[i].accum >= 1){
-        em[i].accum -= 1;
-        var sp = e.speed||0.02, sp2 = e.spread||0.35;
-        var col = hexRgb(e.color);
-        out.push({
-          x: em[i].x + rand(-sp2,sp2), y: em[i].y + rand(-sp2*0.4,sp2*0.8), z: em[i].z + rand(-sp2,sp2),
-          vx: rand(-sp,sp), vy: rand(-sp,sp)+0.01, vz: rand(-sp,sp),
-          life: 0, max: Math.max(2,(e.life||20))/20,
-          size: (e.size||0.12) * rand(0.7,1.3),
-          g: (e.gravity||0),
-          col: col, tex: e.textureName ? (e.textureName.split(',')[0]||'').trim() : ''
-        });
-        if(out.length > 4000) out.shift();
-      }
-    }
-    for(i=out.length-1;i>=0;i--){
-      var p = out[i];
-      p.life += dt;
-      if(p.life >= p.max){ out.splice(i,1); continue; }
-      p.vy -= (p.g||0) * dt;
-      p.x += p.vx*dt; p.y += p.vy*dt; p.z += p.vz*dt;
-    }
-  }
-
-  /* billboard 两条路，按粒子数自动选：
-     · GPU（instanced）：每粒子只写 8 个 float，四角/朝向在顶点着色器里展开；
-     · CPU：每帧把 6 个顶点的世界坐标都算好再上传。
-     粒子少时 CPU 更快（省一次 buffer 上传 + divisor 设置），多了就上 GPU；
-     没有 ANGLE_instanced_arrays 的环境永远走 CPU，两条路都能画出来。 */
-  var PV_GPU_MIN = 24;
-
-  function drawParticles(proj, view, right, up){
-    if(!BBS.particles.length) return;
-    ensurePv();
-    if(pvExt && pvProgInst && BBS.particles.length >= PV_GPU_MIN){
-      drawParticlesGpu(proj, view, right, up);
-    } else {
-      drawParticlesCpu(proj, view, right, up);
-    }
-  }
-
-  /* ---- GPU 展开 ---- */
-  function drawParticlesGpu(proj, view, right, up){
-    /* 一次 instanced call 只能一张贴图，所以按贴图分组 */
-    var groups = {}, i, k;
-    for(i=0;i<BBS.particles.length;i++){
-      var p = BBS.particles[i];
-      var key = (p.tex && BBS.pluginTex[p.tex]) ? p.tex : '';
-      if(!groups[key]) groups[key] = [];
-      groups[key].push(p);
-    }
-    for(var g in groups){
-      var list = groups[g], n = list.length;
-      if(!n) continue;
-      if(!pvInstData || pvInstData.length < n*8) pvInstData = new Float32Array(n*16);
-      var a = pvInstData; k = 0;
-      for(i=0;i<n;i++){
-        var q = list[i], tt = q.life/q.max;
-        a[k++]=q.x; a[k++]=q.y; a[k++]=q.z;
-        a[k++]=q.size*(0.6+0.4*(1-tt));
-        a[k++]=q.col[0]; a[k++]=q.col[1]; a[k++]=q.col[2]; a[k++]=Math.max(0,1-tt);
-      }
-      gl.useProgram(pvProgInst);
-      gl.uniformMatrix4fv(pvLInst.proj,false,proj);
-      gl.uniformMatrix4fv(pvLInst.view,false,view);
-      gl.uniform3f(pvLInst.right,right[0],right[1],right[2]);
-      gl.uniform3f(pvLInst.up,up[0],up[1],up[2]);
-      gl.bindBuffer(gl.ARRAY_BUFFER, pvQuadBuf);
-      gl.vertexAttribPointer(pvLInst.corner,2,gl.FLOAT,false,16,0); gl.enableVertexAttribArray(pvLInst.corner);
-      gl.vertexAttribPointer(pvLInst.uv,2,gl.FLOAT,false,16,8); gl.enableVertexAttribArray(pvLInst.uv);
-      gl.bindBuffer(gl.ARRAY_BUFFER, pvInstBuf);
-      gl.bufferData(gl.ARRAY_BUFFER, a.subarray(0,k), gl.DYNAMIC_DRAW);
-      gl.vertexAttribPointer(pvLInst.center,3,gl.FLOAT,false,32,0); gl.enableVertexAttribArray(pvLInst.center);
-      gl.vertexAttribPointer(pvLInst.size,1,gl.FLOAT,false,32,12); gl.enableVertexAttribArray(pvLInst.size);
-      gl.vertexAttribPointer(pvLInst.color,4,gl.FLOAT,false,32,16); gl.enableVertexAttribArray(pvLInst.color);
-      pvExt.vertexAttribDivisorANGLE(pvLInst.center,1);
-      pvExt.vertexAttribDivisorANGLE(pvLInst.size,1);
-      pvExt.vertexAttribDivisorANGLE(pvLInst.color,1);
-      bindPvTex(pvLInst, list);
-      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      pvExt.drawArraysInstancedANGLE(gl.TRIANGLES, 0, 6, n);
-      gl.depthMask(true); gl.disable(gl.BLEND);
-      /* divisor 是全局顶点属性状态：画完必须复位，否则会漏到后面所有绘制上 */
-      pvExt.vertexAttribDivisorANGLE(pvLInst.center,0);
-      pvExt.vertexAttribDivisorANGLE(pvLInst.size,0);
-      pvExt.vertexAttribDivisorANGLE(pvLInst.color,0);
-    }
-  }
-
-  /* 贴图绑定，两条路共用。没有贴图就画软圆点（uHasTex=0）。 */
-  function bindPvTex(L, list){
-    var texUrl = null;
-    for(var k=0;k<list.length;k++){
-      var tn = list[k].tex;
-      if(tn && BBS.pluginTex[tn]){ texUrl = BBS.pluginTex[tn]; break; }
-    }
-    if(!texUrl){ gl.uniform1f(L.hasTex, 0); return; }
-    if(!BBS._pvTexCache) BBS._pvTexCache = {};
-    var texObj = BBS._pvTexCache[texUrl];
-    if(texObj === undefined){
-      texObj = null;
-      var img = new Image();
-      img.onload = function(){ var ttx=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,ttx);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-        BBS._pvTexCache[texUrl] = ttx; };
-      img.src = texUrl;
-      BBS._pvTexCache[texUrl] = null;
-    }
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texObj || GLR.whiteTex);
-    gl.uniform1i(L.tex,0);
-    gl.uniform1f(L.hasTex, texObj ? 1 : 0);
-  }
-
-  /* ---- CPU 展开（原来那条路，作为兜底保留） ---- */
-  function drawParticlesCpu(proj, view, right, up){
-    var v = pvVerts; v.length = 0;
-    for(var i=0;i<BBS.particles.length;i++){
-      var p = BBS.particles[i];
-      var t = p.life / p.max;
-      var a = Math.max(0, 1.0 - t);
-      var s = p.size * (0.6 + 0.4*(1.0-t));
-      var rx=right[0]*s, ry=right[1]*s, rz=right[2]*s;
-      var ux=up[0]*s, uy=up[1]*s, uz=up[2]*s;
-      var c = p.col;
-      function vt(dx,dy,u,vv){ v.push(p.x+dx*rx+dy*ux, p.y+dx*ry+dy*uy, p.z+dx*rz+dy*uz, u, vv, c[0],c[1],c[2],a); }
-      vt(-1,-1,0,1); vt(1,-1,1,1); vt(1,1,1,0);
-      vt(-1,-1,0,1); vt(1,1,1,0); vt(-1,1,0,0);
-    }
-    if(!v.length) return;
-    gl.useProgram(pvProg);
-    gl.uniformMatrix4fv(pvL.proj,false,proj); gl.uniformMatrix4fv(pvL.view,false,view);
-    gl.bindBuffer(gl.ARRAY_BUFFER, pvBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
-    var st = 36;
-    gl.vertexAttribPointer(pvL.pos,3,gl.FLOAT,false,st,0); gl.enableVertexAttribArray(pvL.pos);
-    gl.vertexAttribPointer(pvL.uv,2,gl.FLOAT,false,st,12); gl.enableVertexAttribArray(pvL.uv);
-    gl.vertexAttribPointer(pvL.col,4,gl.FLOAT,false,st,20); gl.enableVertexAttribArray(pvL.col);
-    bindPvTex(pvL, BBS.particles);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
-    gl.drawArrays(gl.TRIANGLES, 0, v.length/9);
-    gl.depthMask(true); gl.disable(gl.BLEND);
-  }
-
   /* 外部（控制台 / 插件脚本）也能加特效 */
   BBS.spawnEffect = function(id, x, y, z){
     for(var i=0;i<BBS.effects.length;i++){
@@ -6096,9 +6329,6 @@ GLR._glslDirty = true;
     if(panel && panel.style.display === 'block'){ panel.style.display='none'; e.preventDefault(); }
   });
 
-  /* draw() 要调这两个，挂到 BBS 上（IIFE 里定义的东西外面看不到） */
-  BBS.stepParticles = stepParticles;
-  BBS.drawParticles = drawParticles;
 })();
 
 (function(){
@@ -6180,7 +6410,7 @@ GLR._glslDirty = true;
     + ' vec4 tx=texture2D(uTex,vUV);'
     + ' vec3 base=uHasTex>0.5?tx.rgb:vec3(0.62,0.66,0.72);'
     /* MC 的 CUTOUT 层靠 alpha 裁剪（阈值 0.1），TRANSLUCENT 层不裁（阈值 0）。
-       阈值由 Java 推来的渲染层决定，见 bindScene。 */
+       阈值由 Java 推来的 uAlphaTest 决定，经 GLR3 顶点属性传入。 */
     + ' if(uHasTex>0.5&&tx.a<uAlphaTest)discard;'
     /* 生物群系染色：MC 的草/树叶/水是"灰阶纹理 × 群系色"，uTintA 就是那个乘数 */
     + ' base*=uTintA;'
@@ -6268,6 +6498,7 @@ GLR._glslDirty = true;
     return { i:i, tf:tf };
   }
   function gizGeo(){
+    if(GLR._gizmosEnabled === false) return null;
     if(gizmoMode === 0) return null;
     var t = gizTarget(); if(!t) return null;
     var eye = [t.tf.px, t.tf.py, t.tf.pz];
@@ -6699,7 +6930,7 @@ GLR._glslDirty = true;
     var html = '';
 
     /* 变换：方块坐标，与 gizmo/setActorPos 同一套；选谁都有，可直接改/关键帧（方案 A） */
-    html += '<div class="insp-group-title">变换</div>';
+    html += '<div class="insp-group-title">变换 <button class="ap-curve-open" id="inspCurveBtn" title="打开关键帧曲线编辑器（缓动 / 贝塞尔拖拽）">' + curveIconSvg() + ' 曲线</button></div>';
     html += actorTransformRow('x', 'X', tr ? (+tr.x).toFixed(2) : '0.00');
     html += actorTransformRow('y', 'Y', tr ? (+tr.y).toFixed(2) : '0.00');
     html += actorTransformRow('z', 'Z', tr ? (+tr.z).toFixed(2) : '0.00');
@@ -6718,6 +6949,24 @@ GLR._glslDirty = true;
       html += '<div class="insp-empty">读取角色信息中…</div>';
     }
 
+    /* 骨骼/肢体：列出模型真实的 group（层级顺序）。当前 WebGL 把模型烘成整块 quads，
+       逐骨骼位置还不能在预览里绘制，这里如实显示"不可调"，不摆假滑块骗人。
+       整体位置/旋转/缩放用上面的「变换」分组，blink/scale/opacity 走属性轨+曲线编辑器。 */
+    html += '<div class="insp-group-title">骨骼 / 肢体</div>';
+    var bones = (window.bbsActorBones || {})[ri] || [];
+    if(bones.length){
+      html += '<div class="insp-empty" style="margin-bottom:6px">该角色模型含 ' + bones.length + ' 个肢体（模型真实层级）</div>';
+      bones.forEach(function(b){
+        var indent = b.parent ? '　└ ' : '';
+        html += '<div class="actor-prop-row bone-row" title="' + escapeHtml(b.parent ? ('父对象：' + b.parent) : '根骨骼') + '">'
+          + '<label class="ap-label">' + indent + escapeHtml(b.id || '(未命名)') + '</label>'
+          + '<span class="ap-num">' + (b.visible === false ? '隐藏' : '可见') + '</span></div>';
+      });
+      html += '<p class="st-note" style="margin:6px 0">逐肢体位移/旋转需在模型烘焙层分块渲染，当前预览不支持；整体变换请在上方「变换」分组调整并打帧。</p>';
+    } else {
+      html += '<div class="insp-empty">该角色没有模型骨骼（非模型角色或未加载模型）</div>';
+    }
+
     /* 属性：模块值 / 脚本注册（原检视面板逻辑），按 group 分组 */
     if(reg.length){
       var groups = {};
@@ -6729,8 +6978,9 @@ GLR._glslDirty = true;
           var value = actorPropDisplayValue(ri, key, type, cursor);
           var kfState = actorPropKeyState(ri, key, cursor);
           var kf = spec.keyframeable ? '<button class="ap-key-btn state-'+kfState+'" data-key="'+escapeHtml(key)+'" data-type="'+type+'" title="'+(kfState === 'on' ? '删除当前关键帧' : '在当前播放头打关键帧')+'">'+kfIconSvg(kfState)+'</button>' : '';
-          html += '<div class="actor-prop-row" data-key="'+escapeHtml(key)+'" data-type="'+type+'">'
-                + '<label class="ap-label">'+escapeHtml(label)+'</label>'
+          var tip = spec.description ? escapeHtml(spec.description) : (spec.module ? ('模块参数 · ' + escapeHtml(spec.module)) : '');
+          html += '<div class="actor-prop-row" data-key="'+escapeHtml(key)+'" data-type="'+type+'" title="'+tip+'">'
+                + '<label class="ap-label" title="'+tip+'">'+escapeHtml(label)+'</label>'
                 + renderActorPropInput(key, type, value, spec)
                 + kf + '</div>';
           html += '<div class="ap-strip" data-key="'+escapeHtml(key)+'">'+renderActorPropStrip(ri, key, cursor)+'</div>';
@@ -6741,6 +6991,18 @@ GLR._glslDirty = true;
     }
 
     body.innerHTML = html;
+    var curveBtn = document.getElementById('inspCurveBtn');
+    if(curveBtn) curveBtn.onclick = function(){
+      /* 优先打开播放头所在帧的通道；没有帧就提示先打帧，不摆空编辑器。 */
+      var pick = null;
+      ['y','x','z','yaw','pitch','scale'].some(function(k){
+        var c = (window.bbsActorChannels || {})[k];
+        if(c && c.has){ pick = k; return true; }
+        return false;
+      });
+      if(pick) openCurveEditor(pick);
+      else if(typeof toast === 'function') toast('该角色还没有关键帧，先点变换行右侧的 ◆ 打帧再调曲线');
+    };
     wireActorTransformInputs(ri);
     wireActorMetaInputs(ri);
     wireActorPropInputs(ri);
@@ -6905,6 +7167,50 @@ GLR._glslDirty = true;
   var CH_LABEL = { x:'X 位置', y:'Y 位置', z:'Z 位置', yaw:'偏航', pitch:'俯仰', scale:'缩放' };
   var curveEd = { ch:null, sel:0, drag:null, w:420, h:250 };
 
+  /* 切线源码：out(rx,ry) in(lx,ly)。数值可正可负、可斜可绕，不限制 ry/ly 为 0。
+   * 序列化给画布显示；解析时只认两个函数，缺项沿用当前值，非法输入返回 null 由调用方提示。 */
+  function bezierSourceOf(k){
+    if(!k) return '';
+    return 'out(' + (+k.rx).toFixed(2) + ',' + (+k.ry).toFixed(2) + ') in('
+      + (+k.lx).toFixed(2) + ',' + (+k.ly).toFixed(2) + ')';
+  }
+  function parseBezierSource(text, base){
+    var out = { rx:base.rx, ry:base.ry, lx:base.lx, ly:base.ly };
+    var m = /out\(\s*([-+]?[\d.]+)\s*,\s*([-+]?[\d.]+)\s*\)/.exec(text || '');
+    var n = /in\(\s*([-+]?[\d.]+)\s*,\s*([-+]?[\d.]+)\s*\)/.exec(text || '');
+    if(m){ out.rx = parseFloat(m[1]); out.ry = parseFloat(m[2]); }
+    if(n){ out.lx = parseFloat(n[1]); out.ly = parseFloat(n[2]); }
+    if(!m && !n) return null;
+    if(!isFinite(out.rx + out.ry + out.lx + out.ly)) return null;
+    /* 值方向 (ry/ly) 完全放开（超调/回弹靠它）；时间方向 (rx/lx) 必须留在段内：
+     * Java BezierUtils 有 clamp(x1/x2, 0, 1)，前端不夹会算出两条不同的曲线。 */
+    out.rx = Math.max(0.01, out.rx);
+    out.lx = Math.max(0.01, out.lx);
+    return out;
+  }
+  function syncBezierSource(){
+    var host = document.getElementById('curveEditor');
+    if(!host || !curveEd.ch) return;
+    var d = curveData(curveEd.ch);
+    var k = d && d.keys[curveEd.sel];
+    var code = host.querySelector('.ce-src-code');
+    if(code && k && document.activeElement !== code) code.value = bezierSourceOf(k);
+  }
+  function applyBezierSource(){
+    var host = document.getElementById('curveEditor');
+    var code = host && host.querySelector('.ce-src-code');
+    var d = curveData(curveEd.ch);
+    var k = d && d.keys[curveEd.sel];
+    if(!code || !k) return;
+    var parsed = parseBezierSource(code.value, k);
+    if(!parsed){ if(typeof toast==='function') toast('切线源码格式不对：应为 out(rx,ry) in(lx,ly)', true); return; }
+    k.rx = parsed.rx; k.ry = parsed.ry; k.lx = parsed.lx; k.ly = parsed.ly;
+    if(k.interp !== 'bezier') send('aeSetKeyInterp', { channel:curveEd.ch, index:curveEd.sel, interp:'bezier' });
+    send('aeSetKeyBezier', { channel:curveEd.ch, index:curveEd.sel, lx:k.lx, ly:k.ly, rx:k.rx, ry:k.ry });
+    code.value = bezierSourceOf(k);
+    drawCurve();
+  }
+
   function easeFnFor(key){
     var m = /^(sine|circle|quad|cubic|quart|quint|exp|back|elastic|bounce)_(in|out|inout)$/.exec(key || '');
     if(!m) return EASE_FN.linear;
@@ -6925,7 +7231,10 @@ GLR._glslDirty = true;
       var w = b.tick - a.tick, h = b.value - a.value;
       if(Math.abs(w) < 1e-6) return a.value;
       if(Math.abs(h) < 1e-6) h = 0.00001;
-      var x1 = a.rx / w, y1 = a.ry / h, x2 = (w - b.lx) / w, y2 = (h + b.ly) / h;
+      /* 与 Java BezierUtils 严格一致：时间方向句柄夹到 [0,1] 保证 X(t) 单调可逆，
+       * 值方向 (ry/ly) 不夹；h==0 用 0.00001 归一化、末尾乘回 h 抵消（水平段鼓包）。 */
+      var x1 = Math.max(0, Math.min(1, a.rx / w)), y1 = a.ry / h;
+      var x2 = Math.max(0, Math.min(1, (w - b.lx) / w)), y2 = (h + b.ly) / h;
       var lo = 0, hi = 1, t = x, i;
       for(i = 0; i < 24; i++){ t = (lo + hi) / 2; if(bez1(x1, x2, t) < x) lo = t; else hi = t; }
       return bez1(y1, y2, t) * h + a.value;
@@ -6969,7 +7278,13 @@ GLR._glslDirty = true;
       + '<div class="ce-row"><label>该帧缓动</label><select class="ce-ease"></select></div>'
       + '<canvas class="ce-canvas" width="' + curveEd.w + '" height="' + curveEd.h + '"></canvas>'
       + '<div class="ce-foot"><span class="ce-hint">点圆点选帧 · 拖方块手柄改切线 · 右键手柄复位</span>'
-      + '<span class="ce-nums"></span></div></div>';
+      + '<span class="ce-nums"></span></div>'
+      + '<div class="ce-src"><div class="ce-src-head"><span>切线源码（与手柄双向同步）</span>'
+      + '<button class="ce-src-apply" title="把源码写回手柄">应用</button>'
+      + '<button class="ce-src-copy" title="复制当前帧源码">复制</button></div>'
+      + '<textarea class="ce-src-code" spellcheck="false" wrap="off" rows="4"></textarea>'
+      + '<div class="ce-src-hint">语法：out(rx,ry) in(lx,ly) · 例 out(8,2.5) in(6,-1) · ry/ly 任意（超调/回弹），rx/lx 留在段内</div>'
+      + '</div></div>';
     host.style.display = 'block';
     var sel = host.querySelector('.ce-ease');
     EASE_OPTS.forEach(function(o){
@@ -6982,6 +7297,11 @@ GLR._glslDirty = true;
       send('aeSetKeyInterp', { channel:curveEd.ch, index:curveEd.sel, interp:sel.value });
     };
     host.querySelector('.ce-close').onclick = closeCurveEditor;
+    host.querySelector('.ce-src-apply').onclick = applyBezierSource;
+    host.querySelector('.ce-src-copy').onclick = function(){
+      var code = host.querySelector('.ce-src-code');
+      if(code && code.value && navigator.clipboard) navigator.clipboard.writeText(code.value);
+    };
     var cv = host.querySelector('.ce-canvas');
     cv.onmousedown = curveMouseDown;
     cv.onmousemove = curveMouseMove;
@@ -7093,6 +7413,13 @@ GLR._glslDirty = true;
     }
     var sel = host.querySelector('.ce-ease');
     if(sel && sk && sel.value !== sk.interp) sel.value = sk.interp;
+    /* 手柄 ↔ 源码双向同步：任何重绘都把当前帧切线写回源码框，
+     * 但用户正在编辑源码时不覆盖（否则打字被冲掉）。非 bezier 帧标注提示。 */
+    var code = host.querySelector('.ce-src-code');
+    if(code && document.activeElement !== code){
+      if(sk && sk.interp === 'bezier') code.value = bezierSourceOf(sk);
+      else if(sk) code.value = '/* 当前帧缓动：' + sk.interp + '（选“自定义贝塞尔”后可编辑切线） */';
+    }
   }
 
   function applyActorPropsAtCursor(){
@@ -7110,6 +7437,7 @@ GLR._glslDirty = true;
       syncActorInspectorInputs(cursor);
     }
   }
+  window.applyActorPropsAtCursor = applyActorPropsAtCursor;
   window.bbsGlSetProperties = function(json){
     try { window.bbsPropRegistry = (typeof json === 'string') ? JSON.parse(json) : json; } catch(e){ window.bbsPropRegistry = []; }
     if(window.renderInspector) renderInspector(window.bbsState);
@@ -7289,10 +7617,7 @@ GLR._glslDirty = true;
   BBS.vanillaSun=vanillaSun; BBS.norm3=norm3; BBS.cross=cross; BBS.mModel=mModel;
   BBS.camReset=camReset;
   /* 帧缓冲由 glr3.js 用 THREE.WebGLRenderTarget 自管，这里不再持有裸 GL 资源 */
-  function ensureFbo(w,h){ /* GLR3 自管 render target */ }
 
-  /* 选中角色脚下的高亮环：已迁至 glr3.js（ensureRing，THREE.RingGeometry） */
-  function ensureRing(){ /* GLR3 自管 */ }
 
   /* 烘焙 quad → THREE 几何 / 贴图：已由 glr3.js 的 buildMesh/uploadTex 接管。
      这里只保留对 GLR3 的委托，原顶点展开代码不再持有裸 GL 资源。 */
@@ -7303,8 +7628,6 @@ GLR._glslDirty = true;
     return GLR3 ? GLR3.setList(list||[], bucket||'models') : (list||[]);
   }
 
-  function bindScene(m){ /* 旧裸 GL 绑定；glr3.js 在 RawShaderMaterial 内自管属性，无需此步 */ return false; }
-
   function resize(){ if(GLR._exporting) return; var w=cv.clientWidth|0,h=cv.clientHeight|0; if(w>0&&h>0&&(cv.width!==w||cv.height!==h)){ cv.width=w; cv.height=h; } if(GLR3) GLR3.resize(); }
 
   function draw(){
@@ -7314,6 +7637,11 @@ GLR._glslDirty = true;
     BBS.plugins.forEach(function(p){ if(p.sun) p.sun(e); });
     BBS.plugins.forEach(function(p){ if(p.lighting) p.lighting(e); });
     BBS.plugins.forEach(function(p){ if(p.finalize) p.finalize(GLR); });
+    /* BBS.on() 注册的钩子此前从未触发 —— 事件系统整体是死接口。 */
+    BBS._fire('frame', { env: e, cursor: GLR._cursor });
+    BBS._fire('sun', e);
+    BBS._fire('lighting', e);
+    BBS._fire('finalize', GLR);
     if(!GLR3.isReady()) return;
     GLR3.frame({
       env: e,
@@ -7321,6 +7649,7 @@ GLR._glslDirty = true;
       world: GLR.world,
       blocks: GLR.blocks,
       extra: (BBS._extra || GLR._extra || []),
+      meshes: (BBS._meshes || []),
       transforms: GLR._transforms,
       drag: GLR._drag,
       selected: GLR.selected
@@ -7620,7 +7949,7 @@ GLR._glslDirty = true;
 
       /* ---- ⑤ 分块回传 Java 落盘（console 通道单包不宜过大） ---- */
       var CH = 256 * 1024, idx = 0;
-      send('videoBegin', { name: opts.name || 'bbs_export', ext:'mp4', size: buf.length });
+      send('videoBegin', { name: opts.name || 'bbs_export', ext:'mp4', size: buf.length, gif: opts.gif === true });
       for(var off=0; off<buf.length; off+=CH, idx++){
         send('videoChunk', { idx: idx, data: _b64(buf.subarray(off, Math.min(off+CH, buf.length))) });
         window.__bbsExportProgress = 0.93 + 0.07 * (off / Math.max(1, buf.length));
@@ -7675,6 +8004,14 @@ GLR._glslDirty = true;
     if(data.models) { GLR.models = data.models; GLR3.setModels(GLR.models); }
     if(data.blocks) { GLR.blocks = data.blocks; GLR3.setBlocks(GLR.blocks); }
     if(data.world)  { GLR.world  = data.world;  GLR3.setWorld(GLR.world); }
+    /* 骨骼/肢体列表：缓存每个角色的真实 group 列表供检视面板显示（不改变渲染）。 */
+    if(data.models){
+      window.bbsActorBones = {};
+      data.models.forEach(function(m){
+        if(m && m.replay != null) window.bbsActorBones[m.replay] = m.bones || [];
+      });
+      if(typeof renderInspector === 'function' && window.bbsState) renderInspector(window.bbsState);
+    }
     glSyncActive();
   }
   window.bbsGlSetScene=applyScene;
@@ -7766,6 +8103,7 @@ GLR._glslDirty = true;
   }
   /* 播放头处的光照 = 场景关键帧插值（无关键帧则用场景默认） */
   function applyLightAtCursor(){ applyScenePropsLight(); }
+  window.applyLightAtCursor = applyLightAtCursor;
   /* Java 推送当前场景光照（默认 + 关键帧 + 光影包列表）；初始化面板与预览 */
   window.bbsGlSetSceneLight = function(data){
     if(!data) return;
@@ -7784,6 +8122,7 @@ GLR._glslDirty = true;
     applyPackKeysAtCursor();
   };
   function packTracks(){ return (window.bbsPackKeys && window.bbsPackKeys.tracks) || []; }
+  window.packTracks = packTracks;
   /* 播放头处的材质包栈 = 最近一个 tick<=播放头的关键帧；无关键帧回落场景默认 bbsScenePacks */
   function packKeysAt(tick){
     var tr = packTracks()[0];
@@ -7801,6 +8140,7 @@ GLR._glslDirty = true;
     window.__lastPackArr = arr;
     send('setScenePacks', { packs: arr });
   }
+  window.applyPackKeysAtCursor = applyPackKeysAtCursor;
   /* #lightPop 控件接线：所有改动即时更新 GLR.env 并回传 Java（场景绑定持久化；关键帧模式落到播放头） */
   function hex2rgb(h){ h=h.replace('#',''); if(h.length<6) return null; return [parseInt(h.substr(0,2),16)/255,parseInt(h.substr(2,2),16)/255,parseInt(h.substr(4,2),16)/255]; }
   function applyPack(id){
@@ -7827,6 +8167,1352 @@ GLR._glslDirty = true;
   send('webglRequestWorld', {});
   send('requestProperties', {});
   send('getPageLayout', { id: 'editor' });
+})();
+
+/* ===== 预览截图：抓页面 #glCanvas（含后处理特效），base64 交 Java 落盘 =====
+   旧实现抓 MC 主渲染目标，看不到网页预览和特效——这里改为抓真实预览画布。 */
+window.bbsCapturePreview = function(){
+  var cv = document.getElementById('glCanvas');
+  if(!cv || !cv.width || !cv.height){ toast('预览画布尚未激活', true); return false; }
+  try{
+    var url = cv.toDataURL('image/png');
+    if(!url || url.indexOf(',') < 0){ toast('截图失败：画布无法导出', true); return false; }
+    send('previewShot', { data: url.slice(url.indexOf(',') + 1) });
+    return true;
+  }catch(e){ toast('截图失败：' + e.message, true); return false; }
+};
+
+/* ===== 3D 模型导出：把当前帧静态几何写成 OBJ + MTL，走通用二进制回传通道 =====
+   与视频共用 videoBegin/videoChunk/videoEnd，Java 侧按 ext=obj 生成同名 MTL。
+   导出的是可见几何快照（不含骨骼/动画/贴图），详情见 TRACKS_AND_FX.md。 */
+function _b64bytes(dataUrl){
+  var raw = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
+  var u = new Uint8Array(raw.length);
+  for(var i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
+  return u;
+}
+function _sendExportBlob(name, ext, bytes, extra){
+  var CH = 256 * 1024, idx = 0;
+  var begin = { name: name, ext: ext, size: bytes.length };
+  if(extra) Object.keys(extra).forEach(function(k){ begin[k] = extra[k]; });
+  send('videoBegin', begin);
+  for(var off = 0; off < bytes.length; off += CH, idx++){
+    send('videoChunk', { idx: idx, data: _b64(bytes.subarray(off, Math.min(off + CH, bytes.length))) });
+  }
+  send('videoEnd', {});
+}
+window.bbsExportModel = function(opts){
+  opts = opts || {};
+  if(!window.GLR3 || !GLR3.isReady()){ toast('渲染器未就绪，无法导出模型', true); return false; }
+  var state = window.bbsState || {};
+  var name = String(opts.name || 'bbs_model').replace(/[^A-Za-z0-9_\-]/g, '_');
+  var obj;
+  try{ obj = GLR3.exportObj({ cursor: state.cursor || 0, name: name }); }
+  catch(e){ toast('模型导出失败：' + e.message, true); return false; }
+  if(!obj){ toast('当前场景没有可导出的几何', true); return false; }
+
+  /* 贴图先落盘，MTL 才能写 map_Kd；无贴图时 MTL 保持纯色材质。 */
+  var textures = {};
+  try{ textures = GLR3.exportObjTextures() || {}; }catch(e){}
+  var kept = [];
+  Object.keys(textures).forEach(function(bucket){
+    try{
+      _sendExportBlob(name + '_' + bucket, 'png', _b64bytes(textures[bucket]));
+      kept.push(bucket);
+    }catch(e){ console.warn('[bbsExportModel] texture skip ' + bucket, e); }
+  });
+  _sendExportBlob(name, 'obj', new TextEncoder().encode(obj), { textures: kept });
+  return true;
+};
+
+/* ===== 作品包导入：Java 扫 <gameDir>/bbs_editor/packages/*.zip，这里做屏内选择 =====
+   CEF OSR 下 prompt/confirm 恒失败，因此不用原生对话框。 */
+window.__bbsPackageListResult = function(list){
+  if(!list || !list.length){ toast('bbs_editor/packages 里没有作品包', true); return; }
+  var old = document.getElementById('bbsPkgBox'); if(old) old.remove();
+  var box = document.createElement('div'); box.id = 'bbsPkgBox';
+  box.style.cssText = 'position:fixed;left:50%;top:88px;transform:translateX(-50%);z-index:9550;'
+    + 'min-width:300px;max-height:60vh;overflow:auto;padding:12px;border-radius:8px;'
+    + 'background:var(--c-bg);border:1px solid var(--c-border-2);color:var(--c-text);'
+    + 'box-shadow:var(--c-shadow);font:12px/1.6 system-ui,sans-serif';
+  var h = document.createElement('div'); h.textContent = '选择要导入的作品包'; h.style.cssText = 'font-weight:bold;margin-bottom:8px';
+  box.appendChild(h);
+  list.forEach(function(f){
+    var b = document.createElement('button'); b.textContent = f;
+    b.style.cssText = 'display:block;width:100%;margin:4px 0;padding:6px 8px;text-align:left;cursor:pointer;'
+      + 'border:1px solid var(--c-border-2);border-radius:4px;background:var(--c-bg-sub);color:var(--c-text)';
+    b.onclick = function(){ send('workPackageImport', { name:f }); box.remove(); };
+    box.appendChild(b);
+  });
+  var x = document.createElement('button'); x.textContent = '关闭';
+  x.style.cssText = 'float:right;margin-top:8px;padding:4px 10px;cursor:pointer';
+  x.onclick = function(){ box.remove(); };
+  box.appendChild(x);
+  document.body.appendChild(box);
+};
+
+/* ===== 特效工作区（后期着色器预设） =====
+   文件在 <gameDir>/bbs_editor/fx/*.frag，Java 侧 BuiltinFxLoader 负责扫描/读写/注入。
+   这里只做 UI：列文件、选文件、编辑 GLSL、保存、删除。全部走 send('bbsFxXxx')。 */
+(function(){
+  var box = document.getElementById('fxWorkbench');
+  var list = document.getElementById('fxFiles');
+  var nameInput = document.getElementById('fxName');
+  var code = document.getElementById('fxCode');
+  var noneCb = document.getElementById('fxNone');
+  var status = document.getElementById('fxStatus');
+  if(!box || !list || !nameInput || !code) return;
+
+  var fxItems = [];
+  var currentName = '';
+  var fxSeq = 0, fxPending = {};
+  var TRACK_KINDS = [
+    ['global','全局/整场'], ['camera','相机轨'], ['replay','角色轨'],
+    ['props','场景属性轨'], ['packs','材质包轨'], ['actorProp','角色属性轨']
+  ];
+  var titleInput = document.getElementById('fxTitle');
+  var appliesBox = document.getElementById('fxApplies');
+  var activeFxMeta = null;
+
+  /* Java 注入当前生效特效的声明头；页面据此提示"作用轨道"是否匹配当前选中轨。 */
+  window.BBS && (BBS._fxMeta = function(m){ activeFxMeta = m; fxUpdateCtxTip(); });
+
+  /* Java 侧用 MCEFUI.injectScript 回调 window.__bbsFxResult；send() 本身没有回调参数。 */
+  window.__bbsFxResult = function(r){
+    var id = r && r.__id;
+    var cb = fxPending[id] || null;
+    delete fxPending[id];
+    if(r && r.ok === false){ fxStatus('失败：' + (r.error || '未知错误'), true); }
+    if(r && r.list && Array.isArray(r.list)){ fxItems = r.list; fxRenderList(); }
+    if(cb) cb(r || {});
+  };
+  function fxStatus(msg, err){ if(status){ status.textContent = msg || ''; status.className = 'fx-status' + (err ? ' err' : ''); } }
+  function fxCheckedKinds(){
+    var out = [];
+    if(appliesBox){
+      appliesBox.querySelectorAll('input[type=checkbox]').forEach(function(cb){ if(cb.checked) out.push(cb.value); });
+    }
+    return out.length ? out : ['global'];
+  }
+  function fxRenderApplies(kinds){
+    if(!appliesBox) return;
+    var set = {}; (kinds || ['global']).forEach(function(k){ set[k] = true; });
+    appliesBox.innerHTML = '';
+    TRACK_KINDS.forEach(function(t){
+      var lab = document.createElement('label');
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = t[0]; cb.checked = !!set[t[0]];
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(t[1]));
+      if(cb.checked) lab.classList.add('on');
+      cb.onchange = function(){ lab.classList.toggle('on', cb.checked); };
+      appliesBox.appendChild(lab);
+    });
+  }
+  /* 把显示名/作用轨道写回脚本头部声明，GLSL 正文原样保留。 */
+  function fxWriteHeader(src, title, kinds){
+    var body = (src || '').replace(/^(\s*\/\/\s*@(?:name|appliesTo|kind)[^\r\n]*\r?\n)+/, '');
+    var head = '// @name ' + (title || '未命名特效') + '\n'
+      + '// @kind post\n'
+      + '// @appliesTo ' + (kinds && kinds.length ? kinds.join(',') : 'global') + '\n';
+    return head + body;
+  }
+  function fxCurrentTrackKind(){
+    /* 当前选中轨：角色轨优先（选中角色），否则相机/全局。 */
+    try{
+      if(window.__fxTrackKindOverride) return window.__fxTrackKindOverride;
+      var sel = (window.GLR && GLR.selected);
+      if(typeof sel === 'number' && sel >= 0) return 'replay';
+    }catch(e){}
+    return 'global';
+  }
+  function fxUpdateCtxTip(){
+    if(!status || !activeFxMeta || !activeFxMeta.appliesTo) return;
+    var k = fxCurrentTrackKind();
+    var list = activeFxMeta.appliesTo;
+    var hit = list.indexOf(k) >= 0 || list.indexOf('global') >= 0;
+    if(!hit){
+      var label = k;
+      TRACK_KINDS.forEach(function(t){ if(t[0] === k) label = t[1]; });
+      status.textContent = '提示：当前特效声明作用于 ' + list.join('/') + '，与当前「' + label + '」不匹配';
+      status.className = 'fx-status fx-ctx-tip';
+    }
+  }
+  function fxReq(action, data, done){
+    var id = 'fx' + (++fxSeq);
+    if(done) fxPending[id] = done;
+    var p = data || {}; p.__id = id;
+    send(action, p);
+  }
+  function fxRenderList(){
+    list.innerHTML = '';
+    if(!fxItems.length){
+      var e = document.createElement('div'); e.className = 'fx-empty';
+      e.textContent = '还没有 .frag 特效文件。点「新建」创建第一个。';
+      list.appendChild(e); return;
+    }
+    fxItems.forEach(function(f){
+      var d = document.createElement('div');
+      d.className = 'fx-file' + (f.selected ? ' on' : '');
+      var dot = document.createElement('span'); dot.className = 'fx-dot'; d.appendChild(dot);
+      var t = document.createElement('span'); t.textContent = f.name; d.appendChild(t);
+        d.onclick = function(){
+          fxReq('bbsFxSelect', { name: f.name }, function(){
+            nameInput.value = f.name; noneCb.checked = false;
+            fxReq('bbsFxRead', {}, function(r){
+              code.value = r.source || '';
+              if(titleInput) titleInput.value = r.title || f.title || f.name;
+              fxRenderApplies(r.appliesTo || f.appliesTo || ['global']);
+              fxStatus('已启用 ' + f.name + '（重开预览即生效）');
+            });
+          });
+        };
+      list.appendChild(d);
+    });
+  }
+  function fxOpen(){
+    showModalLayer(box);
+    fxReq('bbsFxList', {}, function(){
+      fxReq('bbsFxRead', {}, function(r){
+        currentName = r.name || ''; nameInput.value = (currentName === 'none' ? '' : currentName);
+        noneCb.checked = (currentName === 'none'); code.value = r.source || '';
+        if(titleInput) titleInput.value = r.title || '';
+        fxRenderApplies(currentName === 'none' ? ['global'] : (r.appliesTo || ['global']));
+        fxStatus(currentName === 'none' ? '当前：原版（无特效）' : '当前特效：' + currentName);
+        fxUpdateCtxTip();
+      });
+    });
+  }
+  function fxClose(){ box.classList.remove('show'); __syncPtrOwner && __syncPtrOwner(); }
+
+  var closeBtn = document.getElementById('fxClose'); if(closeBtn) closeBtn.onclick = fxClose;
+  var newBtn = document.getElementById('fxNew');
+  if(newBtn) newBtn.onclick = function(){
+    nameInput.value = 'new-effect.frag';
+    if(titleInput) titleInput.value = '我的特效';
+    fxRenderApplies(['global']);
+    code.value = fxWriteHeader('', '我的特效', ['global']) +
+      'precision mediump float;\nvarying vec2 vUV;\nuniform sampler2D uSrc;\nuniform vec2 uTexel;\nuniform float uTone,uBloom;\n' +
+      'void main(){\n  vec3 c=texture2D(uSrc,vUV).rgb;\n  gl_FragColor=vec4(c,1.0);\n}\n';
+    noneCb.checked = false; fxStatus('新特效草稿：改名并勾选作用轨道后点「保存并启用」'); code.focus();
+  };
+  var reloadBtn = document.getElementById('fxReload');
+  if(reloadBtn) reloadBtn.onclick = function(){ fxOpen(); };
+  var applyBtn = document.getElementById('fxApply');
+  if(applyBtn) applyBtn.onclick = function(){
+    if(noneCb.checked){ fxReq('bbsFxSelect', { name: 'none' }, function(){ fxStatus('已切换到原版（无特效）'); }); return; }
+    var n = (nameInput.value || '').trim();
+    if(!n){ fxStatus('请填写文件名', true); return; }
+    if(!/\.frag$/i.test(n)) n += '.frag';
+    var source = fxWriteHeader(code.value, titleInput ? titleInput.value : '', fxCheckedKinds());
+    code.value = source;
+    fxReq('bbsFxSave', { name: n, source: source }, function(){
+      fxStatus('已保存并启用 ' + n + ' · 作用轨道 ' + fxCheckedKinds().join('/') + '（重开预览生效）');
+    });
+  };
+  var delBtn = document.getElementById('fxDelete');
+  if(delBtn) delBtn.onclick = function(){
+    var n = (nameInput.value || '').trim(); if(!n){ fxStatus('请选择要删除的文件', true); return; }
+    if(!/\.frag$/i.test(n)) n += '.frag';
+    fxReq('bbsFxDelete', { name: n }, function(){ nameInput.value = ''; code.value = ''; fxStatus('已删除 ' + n); });
+  };
+
+  /* 工具栏入口：动作编辑器旁边加「特效」按钮 */
+  var tb = document.querySelector('.toolbar-slim');
+  if(tb){
+    var b = document.createElement('button'); b.id = 'tbFx'; b.title = '特效工作区：自己做后期着色器';
+    b.textContent = '特效'; b.style.marginLeft = '6px';
+    var ref = document.getElementById('tbAction');
+    if(ref && ref.nextSibling) tb.insertBefore(b, ref.nextSibling); else tb.appendChild(b);
+    b.onclick = fxOpen;
+  }
+  window.bbsOpenFx = fxOpen;
+})();
+
+/* ===== 快速创作台：模板 / 流程组 / 代码控制组件 =====
+   泠瀑差异化核心：把 BBS FS 的"专业动画师工具"路线换成"三步出片"的组件化流程。
+   Java 侧 QuickKit 落 bbs-n/quick/，这里做列表/编辑/套用/录制转流程/代码运行。 */
+(function(){
+  var box = document.getElementById('quickWorkbench');
+  var listEl = document.getElementById('qkFiles');
+  var kindSel = document.getElementById('qkKind');
+  var nameEl = document.getElementById('qkName');
+  var descEl = document.getElementById('qkDesc');
+  var tickEl = document.getElementById('qkTick');
+  var replaceEl = document.getElementById('qkReplace');
+  var stepsEl = document.getElementById('qkSteps');
+  var codeEl = document.getElementById('qkCode');
+  var statusEl = document.getElementById('qkStatus');
+  if(!box || !listEl || !kindSel || !nameEl || !codeEl) return;
+
+  var items = [], currentId = '', seq = 0, pending = {};
+  function status(m, err){ if(statusEl){ statusEl.textContent = m || ''; statusEl.className = 'fx-status' + (err ? ' err' : ''); } }
+  function req(action, data, done){
+    var id = 'qk' + (++seq);
+    var d = Object.assign({}, data || {}, { __id: id });
+    if(done) pending[id] = done;
+    send(action, d);
+  }
+  window.__bbsQuickResult = function(r){
+    if(!r) return;
+    var cb = pending[r.__id] || null;
+    delete pending[r.__id];
+    if(r.ok === false){ status('失败：' + (r.error || '未知错误'), true); }
+    if(Array.isArray(r.list)){ items = r.list; renderList(); }
+    if(cb) cb(r);
+  };
+  function renderList(){
+    listEl.innerHTML = '';
+    if(!items.length){ listEl.textContent = '这个分类还没有创作包'; return; }
+    items.forEach(function(it){
+      var b = document.createElement('button');
+      b.textContent = (it.name || it.id) + '  · ' + it.steps + ' 步';
+      b.title = it.desc || '';
+      b.style.cssText = it.id === currentId ? 'font-weight:bold' : '';
+      b.onclick = function(){ req('quickKitRead', { id: it.id }, function(r){ if(r.kit) loadKit(r.kit); }); };
+      listEl.appendChild(b);
+    });
+  }
+  var paramsEl = document.getElementById('qkParams');
+  function renderParams(params){
+    if(!paramsEl) return;
+    paramsEl.innerHTML = '';
+    (params || []).forEach(function(p){
+      var row = document.createElement('div'); row.className = 'qk-step';
+      var key = document.createElement('input'); key.type = 'text'; key.value = p.key || ''; key.placeholder = '键名';
+      key.spellcheck = false; key.title = '脚本里用 params.键名 读取';
+      var def = document.createElement('input'); def.type = 'number'; def.step = '0.1'; def.value = p.def != null ? p.def : 0; def.title = '默认值';
+      var ty = document.createElement('select'); ty.title = '类型';
+      [['float','浮点'],['int','整数'],['bool','开关']].forEach(function(o){
+        var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1];
+        if((p.type || 'float') === o[0]) op.selected = true; ty.appendChild(op);
+      });
+      var del = document.createElement('button'); del.textContent = '×'; del.title = '删除参数';
+      del.onclick = function(){ row.remove(); };
+      row.appendChild(key); row.appendChild(def); row.appendChild(ty); row.appendChild(del);
+      paramsEl.appendChild(row);
+    });
+  }
+  function collectParams(){
+    var out = [];
+    if(!paramsEl) return out;
+    Array.prototype.forEach.call(paramsEl.children, function(row){
+      var ins = row.querySelectorAll('input,select');
+      var key = (ins[0].value || '').trim();
+      if(!key) return;
+      out.push({ key: key, def: String(parseFloat(ins[1].value) || 0), type: ins[2].value, min: 0, max: 1 });
+    });
+    return out;
+  }
+  function paramValues(){
+    var vals = {};
+    collectParams().forEach(function(p){ vals[p.key] = p.type === 'bool' ? (parseFloat(p.def) !== 0) : (parseFloat(p.def) || 0); });
+    return vals;
+  }
+  function loadKit(k){
+    currentId = k.id || '';
+    kindSel.value = k.kind || 'flow';
+    nameEl.value = k.name || '';
+    descEl.value = k.desc || '';
+    codeEl.value = k.code || '';
+    loadEnv(k.env);
+    syncEnvRow();
+    renderSteps((k.steps || []).map(function(s){ return Object.assign({}, s); }));
+    renderParams(k.params || []);
+    status('已载入 ' + (k.name || k.id));
+  }
+  function renderSteps(steps){
+    stepsEl.innerHTML = '';
+    (steps || []).forEach(function(s, i){
+      var row = document.createElement('div'); row.className = 'qk-step';
+      var ty = document.createElement('select');
+      [['action','动作'],['actor','角色'],['camera','相机']].forEach(function(o){
+        var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1];
+        if(o[0] === s.type) op.selected = true; ty.appendChild(op);
+      });
+      ty.onchange = function(){ s.type = ty.value; };
+      var idv = document.createElement('input'); idv.type = 'text'; idv.value = s.id || ''; idv.placeholder = '库里的绝对 id'; idv.spellcheck = false;
+      idv.oninput = function(){ s.id = idv.value; };
+      var tk = document.createElement('input'); tk.type = 'number'; tk.value = s.tick || 0; tk.min = 0; tk.title = 'tick';
+      tk.oninput = function(){ s.tick = parseInt(tk.value, 10) || 0; };
+      var del = document.createElement('button'); del.textContent = '×'; del.title = '删除这一步';
+      del.onclick = function(){ steps.splice(i, 1); renderSteps(steps); };
+      row.appendChild(ty); row.appendChild(idv); row.appendChild(tk); row.appendChild(del);
+      stepsEl.appendChild(row);
+    });
+  }
+  function collectSteps(){
+    var out = [];
+    Array.prototype.forEach.call(stepsEl.children, function(row){
+      var ins = row.querySelectorAll('input,select');
+      out.push({ type: ins[0].value, id: (ins[1].value || '').trim(), tick: parseInt(ins[2].value, 10) || 0, slot: 0 });
+    });
+    return out;
+  }
+  function reload(){ req('quickKitList', { kind: kindSel.value || null }); }
+  function open(){
+    showModalLayer(box);
+    reload();
+  }
+  var envRow = document.getElementById('qkEnv');
+  function envVisible(){ return !!(envRow && kindSel.value === 'env'); }
+  function syncEnvRow(){ if(envRow) envRow.style.display = envVisible() ? 'flex' : 'none'; }
+  function loadEnv(e){
+    if(!e) return;
+    var set = function(id, v){ var el = document.getElementById(id); if(el) el.value = v; };
+    var check = function(id, v){ var el = document.getElementById(id); if(el) el.checked = !!v; };
+    set('qkEnvTime', e.time); set('qkEnvSun', e.sun); set('qkEnvAmb', e.amb); set('qkEnvFog', e.fog);
+    check('qkEnvFogOn', e.fogOn); check('qkEnvShadow', e.shadow);
+    check('qkEnvTone', e.tone); check('qkEnvBloom', e.bloom); set('qkEnvPack', e.pack || 'vanilla');
+  }
+  function collectEnv(){
+    var num = function(id, d){ var el = document.getElementById(id); var v = el ? parseFloat(el.value) : NaN; return isNaN(v) ? d : v; };
+    var chk = function(id, d){ var el = document.getElementById(id); return el ? el.checked : d; };
+    var pack = document.getElementById('qkEnvPack');
+    return {
+      time: num('qkEnvTime', 0.5), sun: num('qkEnvSun', 1), amb: num('qkEnvAmb', 1),
+      fog: num('qkEnvFog', 0.02), fogOn: chk('qkEnvFogOn', true), shadow: chk('qkEnvShadow', true),
+      tone: chk('qkEnvTone', false), bloom: chk('qkEnvBloom', false),
+      pack: pack && pack.value ? pack.value : 'vanilla'
+    };
+  }
+  kindSel.onchange = function(){ currentId = ''; nameEl.value = ''; descEl.value = ''; codeEl.value = ''; renderSteps([]); renderParams([]); syncEnvRow(); reload(); };
+  syncEnvRow();
+  document.getElementById('qkClose').onclick = function(){ box.classList.remove('show'); __syncPtrOwner(); };
+  document.getElementById('qkReload').onclick = reload;
+  document.getElementById('qkNew').onclick = function(){
+    currentId = ''; nameEl.value = ''; descEl.value = ''; codeEl.value = ''; renderSteps([]); renderParams([]);
+    status('新草稿：填名称、加步骤后点保存');
+  };
+  document.getElementById('qkAddStep').onclick = function(){
+    var steps = collectSteps();
+    steps.push({ type: 'action', id: '', tick: steps.length * 20, slot: 0 });
+    renderSteps(steps);
+  };
+  var addParamBtn = document.getElementById('qkAddParam');
+  if(addParamBtn) addParamBtn.onclick = function(){
+    var ps = collectParams();
+    ps.push({ key: 'amp', def: '1', type: 'float', min: 0, max: 1 });
+    renderParams(ps);
+  };
+  document.getElementById('qkSave').onclick = function(){
+    var name = (nameEl.value || '').trim();
+    if(!name){ status('请填写名称', true); return; }
+    var kit = {
+      format: 'bbs-quickkit', version: 1, id: currentId, kind: kindSel.value,
+      name: name, desc: (descEl.value || '').trim(), author: '',
+      duration: 0, steps: collectSteps(), code: codeEl.value, params: collectParams(), env: collectEnv()
+    };
+    req('quickKitSave', { kit: kit }, function(r){
+      if(r.ok !== false){ currentId = r.id || currentId; status('已保存：' + name); reload(); }
+    });
+  };
+  document.getElementById('qkDelete').onclick = function(){
+    if(!currentId){ status('先选中一个创作包', true); return; }
+    req('quickKitDelete', { id: currentId }, function(r){ if(r.ok){ currentId = ''; status('已删除'); reload(); } });
+  };
+  function capture(asSeq){
+    var name = (nameEl.value || '').trim();
+    req('quickKitCapture', { name: name, asSeq: !!asSeq }, function(r){
+      if(r.ok !== false){
+        kindSel.value = asSeq ? 'seq' : 'flow';
+        syncEnvRow();
+        status('已从角色片段' + (asSeq ? '生成动作序列' : '捕获通用流程') + ' ' + r.steps + ' 步');
+        reload();
+      }
+    });
+  }
+  document.getElementById('qkCapture').onclick = function(){ capture(false); };
+  var recBtn = document.getElementById('qkRecordToAction');
+  if(recBtn) recBtn.onclick = function(){
+    window.__bbsRecordResult = function(r){
+      if(!r) return;
+      status(r.ok === false ? ('失败：' + (r.message || '')) : (r.message || '已转换'), r.ok === false);
+    };
+    send('recordToAction', { ri: (window.selectedChar != null && window.selectedChar >= 0) ? window.selectedChar : -1, tick: parseInt(tickEl.value, 10) || 0 });
+  };
+  var genSeq = document.getElementById('qkGenSeq');
+  if(genSeq) genSeq.onclick = function(){ capture(true); };
+  document.getElementById('qkApply').onclick = function(){
+    if(!currentId){ status('先选中一个创作包', true); return; }
+    req('quickKitApply', {
+      id: currentId,
+      tick: parseInt(tickEl.value, 10) || 0,
+      replace: !!(replaceEl && replaceEl.checked)
+    }, function(r){
+      if(r.ok !== false) status('已套用 ' + r.applied + ' 步' + (replaceEl && replaceEl.checked ? '（已替换角色片段）' : ''));
+    });
+  };
+  document.getElementById('qkRun').onclick = function(){
+    var src = codeEl.value || '';
+    if(!src.trim()){ status('代码组件为空', true); return; }
+    var st = window.bbsState || {};
+    var ri = (window.selectedChar != null && window.selectedChar >= 0) ? window.selectedChar : 0;
+    var start = parseInt(tickEl.value, 10) || 0;
+    var end = Math.max(start, parseInt(st.duration, 10) || 200);
+    var keys = [];
+    try{
+      var emit = function(r, k, t, v){ keys.push({ ri: r, key: k, tick: t, value: Number(v) || 0 }); };
+      var fn = new Function('tick', 'end', 'ri', 'start', 'params', 'emit', src);
+      fn(start, end, ri, start, paramValues(), emit);
+    }catch(e){ status('脚本运行失败：' + e.message, true); return; }
+    if(!keys.length){ status('脚本没有 emit 任何关键帧', true); return; }
+    req('quickKitKeys', { keys: keys }, function(r){
+      if(r.ok !== false) status('已写入 ' + r.written + ' 帧到角色属性轨');
+    });
+  };
+  window.bbsOpenQuick = open;
+  var tb = document.querySelector('.toolbar-slim');
+  if(tb){
+    var b = document.createElement('button'); b.id = 'tbQuick'; b.title = '快速创作台：模板 / 流程 / 代码组件';
+    b.textContent = '快速创作'; b.style.marginLeft = '6px';
+    var ref = document.getElementById('tbFx') || document.getElementById('tbAction');
+    if(ref && ref.nextSibling) tb.insertBefore(b, ref.nextSibling); else tb.appendChild(b);
+    b.onclick = open;
+  }
+})();
+
+/* ===== 建模面板组：层级树 / 属性检查器 / 蒙版 / 表情预设 =====
+   四块各自独立的停靠面板，由顶部「建模」按钮唤出。状态共享，界面互不混杂。
+   数据由 studio.json 持久化，编译产物写进 assets/models/custom/<id>/。 */
+(function(){
+  var treePanel = document.getElementById('stTreePanel');
+  var propPanel = document.getElementById('stPropPanel');
+  var maskPanel = document.getElementById('stMaskPanel');
+  var exprPanel = document.getElementById('stExprPanel');
+  if(!treePanel || !propPanel || !maskPanel || !exprPanel) return;
+
+  var NAMES = ['白','红','绿','蓝','黄','黑','灰','粉','橙','紫','青','棕','黄绿','朱红','靛蓝','深灰'];
+  var items = [], model = null, gi = -1, ci = -1, seq = 0, pending = {}, registered = false, shown = false;
+
+  function byId(id){ return document.getElementById(id); }
+  function status(m, err){ if(typeof toast === 'function') toast(m || '', !!err); }
+  function num(id, fallback){ var el = byId(id); return el ? (parseFloat(el.value) || fallback) : fallback; }
+  function setNum(id, v){ var el = byId(id); if(el) el.value = (typeof v === 'number' ? v : 0); }
+  function req(a, d, cb){
+    var id = 'st' + (++seq);
+    var payload = Object.assign({}, d || {}, { __id: id });
+    if(cb) pending[id] = cb;
+    send(a, payload);
+  }
+  window.__bbsStudioResult = function(r){
+    if(!r) return;
+    var cb = pending[r.__id] || null;
+    delete pending[r.__id];
+    if(r.ok === false) status('失败：' + (r.message || r.error || '未知错误'), true);
+    if(Array.isArray(r.models)){ items = r.models; renderTree(); }
+    if(cb) cb(r);
+  };
+
+  function fresh(name){
+    return { id:name, name:name, tw:16, th:16,
+      groups:[{ id:'body', parent:'', visible:true, origin:[0,0,0], rotate:[0,0,0], cubes:[] }],
+      mask3d:[], mask2d:'' };
+  }
+  function group(){ return (model && model.groups && model.groups[gi]) || null; }
+  function cube(){ var g = group(); return (g && g.cubes && g.cubes[ci]) || null; }
+  function select(gIndex, cIndex){ gi = gIndex; ci = cIndex; renderTree(); syncProps(); }
+
+  /* 层级树面板：模型列表 + 组/方块树 */
+  function renderTree(){
+    var files = byId('stFiles'), tree = byId('stTree');
+    if(!files || !tree) return;
+    files.innerHTML = '';
+    if(!items.length) files.textContent = '还没有自定义模型，点 + 新建';
+    items.forEach(function(it){
+      var b = document.createElement('button');
+      b.textContent = it.id + (it.editable ? '' : '（只读）');
+      b.style.cssText = (model && it.id === model.id) ? 'font-weight:bold' : '';
+      b.onclick = function(){
+        req('studioRead', { id:it.id }, function(r){
+          if(!r.model){ status('读取失败', true); return; }
+          model = r.model; select(0, model.groups.length ? 0 : -1); syncMask();
+        });
+      };
+      files.appendChild(b);
+    });
+    tree.innerHTML = '';
+    if(!model || !model.groups) return;
+    model.groups.forEach(function(g, i){
+      var row = document.createElement('div');
+      row.className = 'st-node' + (i === gi ? ' on' : '');
+      row.textContent = '▸ ' + (g.id || ('组' + i)) + (g.visible === false ? '（隐藏）' : '');
+      row.onclick = function(){ select(i, g.cubes && g.cubes.length ? 0 : -1); };
+      tree.appendChild(row);
+      (g.cubes || []).forEach(function(c, j){
+        var cr = document.createElement('div');
+        cr.className = 'st-node leaf' + (i === gi && j === ci ? ' on' : '');
+        cr.textContent = '  · 方块 ' + j + '  ' + (NAMES[c.color] || '白');
+        cr.onclick = function(){ select(i, j); };
+        tree.appendChild(cr);
+      });
+    });
+  }
+
+  /* 属性面板：当前选中组 / 方块的真正参数 */
+  function syncProps(){
+    var g = group(), c = cube();
+    var title = byId('stSelTitle'), parent = byId('stParent'), visible = byId('stVisible');
+    if(title) title.textContent = g ? ((c ? '方块 #' + ci + ' / ' : '') + g.id) : '未选中';
+    if(parent){
+      parent.innerHTML = '';
+      var none = document.createElement('option'); none.value = ''; none.textContent = '（无，顶级）';
+      parent.appendChild(none);
+      (model && model.groups ? model.groups : []).forEach(function(x){
+        if(x === g) return;
+        var o = document.createElement('option'); o.value = x.id; o.textContent = x.id; parent.appendChild(o);
+      });
+      parent.value = g ? (g.parent || '') : '';
+    }
+    if(visible && g) visible.checked = g.visible !== false;
+    if(g){
+      var o = g.origin || [0,0,0], r = g.rotate || [0,0,0];
+      setNum('stGX', o[0]); setNum('stGY', o[1]); setNum('stGZ', o[2]);
+      setNum('stGRX', r[0]); setNum('stGRY', r[1]); setNum('stGRZ', r[2]);
+    }
+    if(c){
+      setNum('stCX', c.from[0]); setNum('stCY', c.from[1]); setNum('stCZ', c.from[2]);
+      setNum('stSW', c.size[0]); setNum('stSH', c.size[1]); setNum('stSD', c.size[2]);
+      var cr = c.rotate || [0,0,0];
+      setNum('stCRX', cr[0]); setNum('stCRY', cr[1]); setNum('stCRZ', cr[2]);
+      if(byId('stColor')) byId('stColor').value = String(c.color || 0);
+    }
+  }
+
+  /* 蒙版面板：3D 规则列表与通用 2D 蒙版分列两页 */
+  function syncMask(){
+    var src = byId('stMaskSource'), dst = byId('stMaskTarget'), list = byId('stMaskList');
+    if(src && dst){
+      src.innerHTML = ''; dst.innerHTML = '';
+      (model && model.groups ? model.groups : []).forEach(function(g){
+        var o = document.createElement('option'); o.value = g.id; o.textContent = g.id;
+        src.appendChild(o); dst.appendChild(o.cloneNode(true));
+      });
+    }
+    if(list){
+      list.innerHTML = '';
+      (model && model.mask3d ? model.mask3d : []).forEach(function(m, i){
+        var row = document.createElement('div');
+        row.className = 'st-node';
+        row.textContent = m.source + ' → 盖住 ' + m.target;
+        row.onclick = function(){ if(model){ model.mask3d.splice(i,1); syncMask(); } };
+        list.appendChild(row);
+      });
+      if(!list.childNodes.length) list.textContent = '暂无 3D 蒙版规则';
+    }
+    if(byId('stMask2d')) byId('stMask2d').value = (model && model.mask2d) || '';
+    apply2dMask((model && model.mask2d) || '');
+  }
+  function apply2dMask(url){
+    var cv = byId('glCanvas');
+    if(!cv) return;
+    var v = (url || '').trim();
+    cv.style.webkitMaskImage = v ? ('url("' + v.replace(/"/g, '') + '")') : '';
+    cv.style.maskImage = v ? ('url("' + v.replace(/"/g, '') + '")') : '';
+    cv.style.webkitMaskSize = '100% 100%';
+    cv.style.maskSize = '100% 100%';
+  }
+  function syncAll(){
+    if(!model || !byId('stName')) return;
+    byId('stName').value = model.name || model.id || '';
+    renderTree(); syncProps(); syncMask();
+  }
+  function saveModel(){
+    if(!model) return;
+    model.name = byId('stName') ? byId('stName').value : model.id;
+    req('studioSave', { id:model.id, model:model }, function(r){
+      if(r.ok !== false) status('已保存并编译 ' + model.id);
+      req('studioList', {});
+    });
+  }
+
+  /* 颜色下拉只填一次 */
+  if(byId('stColor')) NAMES.forEach(function(n, i){
+    var o = document.createElement('option'); o.value = String(i); o.textContent = n;
+    byId('stColor').appendChild(o);
+  });
+
+  /* 属性编辑：实时写回内存模型 */
+  var parentEl = byId('stParent');
+  if(parentEl) parentEl.onchange = function(){ var g = group(); if(g) g.parent = parentEl.value; };
+  if(byId('stVisible')) byId('stVisible').onchange = function(){ var g = group(); if(g) g.visible = byId('stVisible').checked; };
+  [['stGX',0],['stGY',1],['stGZ',2]].forEach(function(p){
+    var el = byId(p[0]); if(el) el.oninput = function(){ var g = group(); if(g) g.origin[p[1]] = num(p[0],0); };
+  });
+  [['stGRX',0],['stGRY',1],['stGRZ',2]].forEach(function(p){
+    var el = byId(p[0]); if(el) el.oninput = function(){ var g = group(); if(g) g.rotate[p[1]] = num(p[0],0); };
+  });
+  function onCubeInput(){
+    var c = cube(); if(!c) return;
+    c.from = [num('stCX',0),num('stCY',0),num('stCZ',0)];
+    c.size = [num('stSW',4),num('stSH',4),num('stSD',4)];
+    c.rotate = [num('stCRX',0),num('stCRY',0),num('stCRZ',0)];
+    c.color = byId('stColor') ? (parseInt(byId('stColor').value,10)||0) : 0;
+  }
+  ['stCX','stCY','stCZ','stSW','stSH','stSD','stCRX','stCRY','stCRZ','stColor'].forEach(function(id){
+    var el = byId(id); if(el) el.oninput = onCubeInput;
+  });
+
+  /* 层级树面板操作 */
+  if(byId('stNew')) byId('stNew').onclick = function(){
+    var name = 'myModel';
+    if(typeof dialog === 'function'){
+      dialog({ title:'新建模型', inputs:[{key:'name',label:'模型名（英文/数字）',value:name}], buttons:['取消','创建'],
+        onResult:function(i,r){ if(i===1 && r && r.name) create(String(r.name)); } });
+    } else { create(name); }
+  };
+  function create(name){
+    var id = String(name).replace(/[^A-Za-z0-9_-]/g,'');
+    if(!id){ status('模型名只能用英文、数字、下划线、短横线', true); return; }
+    model = fresh(id); select(0, -1); syncMask(); status('新模型 ' + id + '：先加方块，再保存');
+  }
+  if(byId('stSave')) byId('stSave').onclick = saveModel;
+  if(byId('stDelete')) byId('stDelete').onclick = function(){
+    if(!model) return;
+    req('studioDelete', { id:model.id }, function(){ model=null; gi=-1; ci=-1; req('studioList',{}); syncAll(); status('已删除'); });
+  };
+  if(byId('stAddGroup')) byId('stAddGroup').onclick = function(){
+    if(!model) return;
+    var n = 'group' + model.groups.length;
+    model.groups.push({ id:n, parent:'', visible:true, origin:[0,0,0], rotate:[0,0,0], cubes:[] });
+    select(model.groups.length-1, -1); syncMask();
+  };
+  if(byId('stDelGroup')) byId('stDelGroup').onclick = function(){
+    if(!model || model.groups.length <= 1) return;
+    model.groups.splice(gi,1); select(Math.max(0,gi-1), -1); syncMask();
+  };
+  /* 一键人形模板：从零搭骨架最费时间，这里直接铺出头/身/双臂/双腿的基础方块，
+     每组带 parent 与可见颜色，套用后仍可逐块改数字或加蒙版。名称沿用当前模型。 */
+  function humanTemplate(){
+    var id = model ? model.id : 'human';
+    var nm = (model && model.name) || id;
+    function cube(from, size, color){ return { from:from, size:size, origin:[0,0,0], rotate:[0,0,0], color:color }; }
+    function grp(gid, parent, cubes, origin, rotate){
+      return { id:gid, parent:parent || '', visible:true,
+        origin:origin || [0,0,0], rotate:rotate || [0,0,0], cubes:cubes };
+    }
+    model = {
+      id:id, name:nm, tw:16, th:16,
+      groups:[
+        grp('body', '', [cube([-4,12,-2],[8,12,4], 3)], [0,12,0], [0,0,0]),
+        grp('head', 'body', [cube([-4,24,-4],[8,8,8], 1)], [0,24,0], [0,0,0]),
+        grp('left_arm', 'body', [cube([-10,12,-2],[2,12,4], 2)], [-6,22,0], [0,0,0]),
+        grp('right_arm', 'body', [cube([8,12,-2],[2,12,4], 2)], [6,22,0], [0,0,0]),
+        grp('left_leg', 'body', [cube([-4,0,-2],[3,12,4], 4)], [-2,12,0], [0,0,0]),
+        grp('right_leg', 'body', [cube([1,0,-2],[3,12,4], 4)], [2,12,0], [0,0,0])
+      ],
+      mask3d:[], mask2d:''
+    };
+    gi = 0; ci = 0;
+    syncAll();
+    status('已铺好人形基础：头/身/双臂/双腿，改数字或加方块即可，记得保存');
+  }
+  if(byId('stHumanTemplate')) byId('stHumanTemplate').onclick = humanTemplate;
+
+  /* 属性面板操作 */
+  if(byId('stAddCube')) byId('stAddCube').onclick = function(){
+    var g = group(); if(!g) return;
+    g.cubes = g.cubes || [];
+    g.cubes.push({ from:[num('stCX',0),num('stCY',0),num('stCZ',0)], size:[num('stSW',4),num('stSH',4),num('stSD',4)],
+      origin:[0,0,0], rotate:[num('stCRX',0),num('stCRY',0),num('stCRZ',0)], color: byId('stColor') ? (parseInt(byId('stColor').value,10)||0) : 0 });
+    ci = g.cubes.length-1; renderTree(); syncProps(); status('已加方块，改数字即可成型');
+  };
+  if(byId('stDelCube')) byId('stDelCube').onclick = function(){
+    var g = group(); if(!g || !g.cubes || ci < 0) return;
+    g.cubes.splice(ci,1); ci = Math.max(0,ci-1); renderTree(); syncProps();
+  };
+  if(byId('stApply')) byId('stApply').onclick = function(){
+    if(!model) return;
+    var ri = (typeof selectedChar === 'number' && selectedChar >= 0) ? selectedChar : -1;
+    req('studioApply', { id:model.id, ri:ri }, function(r){ if(r.ok !== false) status(r.message || '已套用'); });
+  };
+
+  /* 蒙版面板操作 */
+  var tabs = maskPanel.querySelectorAll('.st-tabs .btn');
+  for(var ti=0; ti<tabs.length; ti++){
+    (function(btn){
+      btn.onclick = function(){
+        for(var k=0;k<tabs.length;k++) tabs[k].classList.remove('on');
+        btn.classList.add('on');
+        var three = byId('stTab3d'), two = byId('stTab2d');
+        if(three) three.style.display = btn.getAttribute('data-tab') === '3d' ? '' : 'none';
+        if(two) two.style.display = btn.getAttribute('data-tab') === '2d' ? '' : 'none';
+      };
+    })(tabs[ti]);
+  }
+  if(byId('stMaskAdd')) byId('stMaskAdd').onclick = function(){
+    if(!model) return;
+    var s = byId('stMaskSource').value, t = byId('stMaskTarget').value;
+    if(!s || !t || s === t){ status('请选择两个不同的组', true); return; }
+    model.mask3d = (model.mask3d || []).filter(function(m){ return m.source !== s || m.target !== t; });
+    model.mask3d.push({ source:s, target:t });
+    syncMask(); status(s + ' 已设为盖住 ' + t);
+  };
+  if(byId('stMaskClear')) byId('stMaskClear').onclick = function(){
+    if(model){ model.mask3d = []; syncMask(); status('3D 蒙版已清除'); }
+  };
+  if(byId('stMask2dApply')) byId('stMask2dApply').onclick = function(){
+    if(!model) return;
+    model.mask2d = byId('stMask2d').value.trim();
+    apply2dMask(model.mask2d);
+    status(model.mask2d ? '2D 蒙版已应用' : '2D 蒙版已关闭');
+  };
+
+  /* 表情面板：眨眼不动原眼睛，只在属性轨写 blink */
+  if(byId('stBlink')) byId('stBlink').onclick = function(){
+    var ri = (typeof selectedChar === 'number' && selectedChar >= 0) ? selectedChar : 0;
+    var start = Math.round(num('stBlinkStart',0));
+    var count = Math.max(1, Math.min(20, Math.round(num('stBlinkCount',2))));
+    var gap = Math.round(num('stBlinkGap',30));
+    var amt = Math.max(0, Math.min(1, num('stBlinkAmt',0.95)));
+    var keys = [];
+    for(var rep=0; rep<count; rep++){
+      var b = start + rep*gap;
+      [[0,0],[4,amt],[7,amt],[11,0]].forEach(function(k){ keys.push({ ri:ri, key:'blink', tick:b+k[0], value:k[1] }); });
+    }
+    send('quickKitKeys', { keys:keys });
+    status('已写入 ' + count + ' 次眨眼关键帧，原眼睛模型未改动');
+  };
+
+  /* 停靠注册延后到 dock.js 加载完；四个面板各占一处 */
+  function ensureDocks(){
+    if(registered || !window.__bbsDock) return;
+    window.__bbsDock.register('studio/tree', treePanel, '模型层级', 'left');
+    window.__bbsDock.register('studio/prop', propPanel, '模型属性', 'right');
+    window.__bbsDock.register('studio/mask', maskPanel, '蒙版', 'right');
+    window.__bbsDock.register('studio/expr', exprPanel, '表情预设', 'right');
+    registered = true;
+  }
+  window.bbsOpenStudio = function(){
+    ensureDocks();
+    shown = !shown;
+    [treePanel, propPanel, maskPanel, exprPanel].forEach(function(el){ el.style.display = shown ? 'block' : 'none'; });
+    /* 左右 dock 默认可能收成 rail；打开建模时展开，否则三个停靠面板看不见。
+       同时把两侧收窄：默认各 260px 会把 1280 宽的视口挤到 349px（27%），
+       建模时必须让出画面。记下原宽度，关闭时还原。 */
+    ['dockLeft', 'dockRight'].forEach(function(id){
+      var d = byId(id);
+      if(!d) return;
+      if(shown){
+        d.classList.remove('collapsed');
+        if(d.dataset.prevWidth == null) d.dataset.prevWidth = d.style.width || '';
+        d.style.width = '190px';
+      } else if(d.dataset.prevWidth != null){
+        d.style.width = d.dataset.prevWidth;
+        delete d.dataset.prevWidth;
+      }
+    });
+    if(shown) req('studioList', {});
+  };
+  var bar = document.querySelector('.toolbar-slim');
+  if(bar){
+    var btn = document.createElement('button');
+    btn.id = 'tbStudio'; btn.title = '建模：层级树 / 属性 / 蒙版 / 表情预设';
+    btn.textContent = '建模'; btn.style.marginLeft = '6px';
+    var ref = byId('tbQuick') || byId('tbFx') || byId('tbAction');
+    if(ref && ref.nextSibling) bar.insertBefore(btn, ref.nextSibling); else bar.appendChild(btn);
+    btn.onclick = window.bbsOpenStudio;
+  }
+})();
+
+/* ===== 老玩家术语对照（BBS → 泠瀑） =====
+   原版玩家迁移时最卡的是找不到"菜单在哪"。这里用命令面板直达，不新造窗口。 */
+BBS_COMMANDS.push(
+  { label:'老玩家：原版 BBS 术语对照', ico:'📖', kw:'old bbs legacy 老玩家 术语 迁移 菜单', run:function(){
+    if(typeof showDialog === 'function'){
+      showDialog({
+        title:'原版 BBS → 泠瀑 术语对照',
+        message:'素材箱 = 原来的资源/模型库\n动作编辑器 = 原来的关键帧动作面板\n时间轴 = 原来的电影编辑器轨道\n特效工作区 = 原来的后处理/着色器\n快速创作台 = 模板 + 流程 + 代码组件（泠瀑新增，原版无对应）\n操作差异：右键素材添加、Ctrl+滚轮缩放时间轴、Shift+S 拆分轨道。'
+      });
+    } else { toast('素材箱=资源库；动作编辑器=关键帧面板；快速创作台=模板/流程/代码组件（新增）'); }
+  }},
+  { label:'打开快速创作台', ico:'⚡', kw:'quick kit template flow script 快速 模板 流程 代码', run:function(){ window.bbsOpenQuick && window.bbsOpenQuick(); } },
+  { label:'录制片段转通用流程', ico:'🎬', kw:'capture record flow 录制 转 流程', run:function(){
+    window.bbsOpenQuick && window.bbsOpenQuick();
+    var b = document.getElementById('qkCapture'); if(b) b.click();
+  }}
+);
+
+/* ===== 默认布局：预览优先 =====
+   历史默认素材箱200 + 检视240 + 右侧商店dock260 把视口挤到窗宽的 44%。
+   首次打开（无持久化工作区）时直接套 preview 预设：素材箱186 / 时间轴168，
+   并把右侧 dock 折叠成一条 rail（商店可随时点开）；有持久化则尊重用户设置。 */
+(function(){
+  var hadWs = false;
+  try{ hadWs = !!localStorage.getItem('bbs_workspace'); }catch(e){}
+  if(hadWs) return;
+  if(typeof applyWorkspace === 'function') applyWorkspace('preview');
+  /* dock.js 随后加载，从这里预设它的折叠状态（_cright=1），右侧商店默认收成 rail。 */
+  try{
+    var d = {};
+    try{ d = JSON.parse(localStorage.getItem('bbsDockV1') || '{}'); }catch(e){}
+    if(d._cright === undefined){ d._cright = 1; localStorage.setItem('bbsDockV1', JSON.stringify(d)); }
+  }catch(e){}
+})();
+
+/* ===== 模块面板：模块自描述可调参数 → 检视面板自动生成 → 鼠标调整 → 写回 config =====
+   独立面板，与建模/特效/快速创作并列；由工具箱「模块」按钮唤出。 */
+(function(){
+  var panel = document.getElementById('mdPanel');
+  if(!panel) return;
+  function byId(id){ return document.getElementById(id); }
+  var listSel = byId('mdList'), nameEl = byId('mdName'), actorSel = byId('mdActor'), valuesEl = byId('mdValues');
+  var items = [], current = null, seq = 0, pending = {}, registered = false, shown = false;
+
+  function req(action, data, cb){
+    var id = 'md' + (++seq);
+    var payload = Object.assign({}, data || {}, { __id: id });
+    if(cb) pending[id] = cb;
+    send(action, payload);
+  }
+  window.__bbsModuleResult = function(r){
+    if(!r) return;
+    var cb = pending[r.__id] || null;
+    delete pending[r.__id];
+    if(r.ok === false && typeof toast === 'function') toast('失败：' + (r.message || '未知错误'), true);
+    if(Array.isArray(r.modules)){ items = r.modules; renderList(); }
+    if(cb) cb(r);
+  };
+  function renderList(){
+    if(!listSel) return;
+    listSel.innerHTML = '';
+    items.forEach(function(it){
+      var o = document.createElement('option'); o.value = it.id;
+      o.textContent = it.name + '（' + it.values + ' 参数）';
+      listSel.appendChild(o);
+    });
+  }
+  function fillActors(){
+    if(!actorSel) return;
+    var prev = actorSel.value;
+    actorSel.innerHTML = '';
+    var chans = (window.bbsState && window.bbsState.chars) || [];
+    chans.forEach(function(c){
+      var o = document.createElement('option'); o.value = c.actorId || c.id || '';
+      o.textContent = c.label || c.name || ('角色 ' + c.index);
+      actorSel.appendChild(o);
+    });
+    if(prev) actorSel.value = prev;
+  }
+  function fresh(){
+    return { format:'bbs-module', version:1, id:'', name:'新模块', author:'',
+      depends:[], appliesTo:{ mode:'ALL', actorIds:[], partIds:[] }, values:[], extra:{} };
+  }
+  function renderValues(){
+    if(!valuesEl) return;
+    valuesEl.innerHTML = '';
+    if(!current || !current.values) current = fresh();
+    current.values.forEach(function(v, i){
+      var row = document.createElement('div'); row.className = 'qk-step';
+      var key = document.createElement('input'); key.type='text'; key.value=v.key||''; key.placeholder='键名'; key.title='脚本里用 params / config 读这个 key';
+      var label = document.createElement('input'); label.type='text'; label.value=v.label||''; label.placeholder='显示名';
+      var type = document.createElement('select');
+      [['float','浮点'],['int','整数'],['bool','开关'],['color','颜色'],['vec3','向量'],['enum','枚举']].forEach(function(p){
+        var o=document.createElement('option'); o.value=p[0]; o.textContent=p[1]; if((v.type||'float')===p[0]) o.selected=true; type.appendChild(o);
+      });
+      var def = document.createElement('input'); def.type='text'; def.value=(v.default!=null? JSON.stringify(v.default):'0'); def.title='默认值'; def.style.width='52px';
+      var del = document.createElement('button'); del.textContent='×'; del.title='删参数'; del.onclick=function(){ current.values.splice(i,1); renderValues(); };
+      [key,label,type,def,del].forEach(function(el){ row.appendChild(el); });
+      var sync = function(){ current.values[i] = {
+        key:key.value.trim(), label:label.value.trim(), type:type.value,
+        default: parseDef(def.value, type.value), keyframeable: !!v.keyframeable,
+        min: (typeof v.min==='number'?v.min:0), max: (typeof v.max==='number'?v.max:1)
+      }; };
+      [key,label,type,def].forEach(function(el){ el.onchange=sync; });
+      valuesEl.appendChild(row);
+    });
+  }
+  function parseDef(s, type){
+    try{ var v = JSON.parse(s); if(type==='bool') return !!v; return v; }
+    catch(e){ return type==='bool' ? (s==='true') : (type==='int' ? (parseInt(s,10)||0) : (parseFloat(s)||0)); }
+  }
+  function collectValues(){
+    var out=[];
+    Array.prototype.forEach.call(valuesEl.children, function(row){
+      var ins=row.querySelectorAll('input,select');
+      var key=(ins[0].value||'').trim(); if(!key) return;
+      out.push({ key:key, label:(ins[1].value||'').trim()||key, type:ins[2].value,
+        default:parseDef(ins[3].value, ins[2].value), keyframeable:false, min:0, max:1 });
+    });
+    return out;
+  }
+  function load(m){ current = m; if(nameEl) nameEl.value=m.name||''; renderValues(); }
+  function reload(){ req('moduleList', {}, function(){}); }
+  window.bbsOpenModules = function(){
+    if(!registered && typeof window.__bbsDock === 'object'){
+      window.__bbsDock.register('module', panel, '模块', 'right'); registered = true;
+    }
+    shown = !shown;
+    panel.style.display = shown ? 'block' : 'none';
+    if(shown){ fillActors(); reload(); }
+  };
+  if(listSel) listSel.onchange=function(){ req('moduleRead',{id:listSel.value},function(r){ if(r.module) load(r.module); }); };
+  if(byId('mdNew')) byId('mdNew').onclick=function(){ load(fresh()); if(typeof toast==='function') toast('新模块草稿，填名称后加参数并保存'); };
+  if(byId('mdAddValue')) byId('mdAddValue').onclick=function(){
+    var vs = collectValues(); vs.push({key:'speed',label:'速度',type:'float',default:1,keyframeable:false,min:0,max:1});
+    current = current || fresh(); current.values = vs; renderValues();
+  };
+  if(byId('mdSave')) byId('mdSave').onclick=function(){
+    var m = current || fresh();
+    m.name = nameEl ? nameEl.value.trim() : m.name;
+    m.values = collectValues();
+    req('moduleSave',{module:m},function(){ if(typeof toast==='function') toast('模块已保存，参数已进角色属性面板'); reload(); });
+  };
+  if(byId('mdDelete')) byId('mdDelete').onclick=function(){
+    if(!current || !current.id) return;
+    req('moduleDelete',{id:current.id},function(){ current=null; renderValues(); reload(); });
+  };
+  if(byId('mdAttach')) byId('mdAttach').onclick=function(){
+    if(!current || !current.id) return;
+    req('moduleAttach',{ actorId: actorSel?actorSel.value:'', moduleId: current.id });
+  };
+  if(byId('mdDetach')) byId('mdDetach').onclick=function(){
+    if(!current || !current.id) return;
+    req('moduleDetach',{ actorId: actorSel?actorSel.value:'', moduleId: current.id });
+  };
+  if(byId('mdClose')) byId('mdClose').onclick=function(){ panel.style.display='none'; shown=false; };
+
+  var bar = document.querySelector('.toolbar-slim');
+  if(bar){
+    var btn = document.createElement('button'); btn.id='tbModule'; btn.title='模块：自描述可调参数，鼠标调整后喂给脚本';
+    btn.textContent='模块'; btn.style.marginLeft='6px';
+    var ref = byId('tbStudio') || byId('tbQuick') || byId('tbFx');
+    if(ref && ref.nextSibling) bar.insertBefore(btn, ref.nextSibling); else bar.appendChild(btn);
+    btn.onclick = window.bbsOpenModules;
+  }
+})();
+
+/* 「窗口」菜单统一收纳各功能面板（PS 的 Window 菜单范式）：一个入口列出全部面板，
+   不再靠工具栏一排文字按钮。各面板仍保持独立数据与独立入口，只是多一个集中开关。 */
+(function(){
+  var openers = {
+    action: function(){ var b=document.getElementById('tbAction'); if(b && b.onclick) b.onclick(); },
+    fx: function(){ if(window.bbsOpenFx) window.bbsOpenFx(); },
+    quick: function(){ if(window.bbsOpenQuick) window.bbsOpenQuick(); },
+    studio: function(){ if(window.bbsOpenStudio) window.bbsOpenStudio(); },
+    module: function(){ if(window.bbsOpenModules) window.bbsOpenModules(); }
+  };
+  document.querySelectorAll('.menu-dropdown .menu-item[data-panel]').forEach(function(it){
+    it.onclick = function(){
+      var fn = openers[it.getAttribute('data-panel')];
+      if(fn) fn();
+      var dd = it.closest('.menu-dropdown'); if(dd) dd.style.display = 'none';
+    };
+  });
+  var reset = document.getElementById('mwReset');
+  if(reset) reset.onclick = function(){
+    try{ localStorage.removeItem('bbsDockV1'); localStorage.removeItem('bbs_workspace'); }catch(e){}
+    if(typeof applyWorkspace === 'function') applyWorkspace('preview');
+    if(typeof toast === 'function') toast('面板布局已重置');
+  };
+})();
+
+/* ===== 动画控制台（任务书批次二 §1）：求值系统的文本入口 =====
+   与节点图/函数库共用 .eval 资产；即时求值不落盘，补丁经纯视口变换应用到当前帧。 */
+(function(){
+  var panel = document.getElementById('consolePanel'), input = document.getElementById('consoleInput'), output = document.getElementById('consoleOutput');
+  var fnList = document.getElementById('consoleFnList'), status = document.getElementById('consoleStatus');
+  if(!panel || !input || !output) return;
+
+  var history = [], histIdx = -1, functions = [];
+  var WEBGL_H = 0.08, WEBGL_VS = 0.06, WEBGL_VB = -1.0, WEBGL_SEA = 64;
+
+  function consoleReq(a, p, cb){
+    var id = 'con' + (Date.now() + Math.floor(Math.random()*1000));
+    window.__bbsConsoleResult = function(r){ if(r && r.__id === id) cb(r); };
+    p = p || {}; p.__id = id; send(a, p);
+  }
+
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  /* 把求值补丁应用到视口：只改补丁涉及的 ri，不落盘、不写关键帧。 */
+  function applyToViewport(frame){
+    if(!window.GLR || !GLR._transforms || !frame || !frame.actors) return;
+    Object.keys(frame.actors).forEach(function(k){
+      var ri = parseInt(k, 10); if(isNaN(ri)) return;
+      var af = frame.actors[k], tf = GLR._transforms[ri] || {};
+      if(af.x != null) tf.px = af.x * WEBGL_H;
+      if(af.y != null) tf.py = (af.y - WEBGL_SEA) * WEBGL_VS + WEBGL_VB;
+      if(af.z != null) tf.pz = af.z * WEBGL_H;
+      if(af.yaw != null) tf.ry = af.yaw * Math.PI / 180;
+      if(af.pitch != null) tf.rp = af.pitch * Math.PI / 180;
+      GLR._transforms[ri] = tf;
+    });
+  }
+
+  function renderResult(r){
+    output.innerHTML = '';
+    if(!r || r.ok === false){
+      var e = document.createElement('div'); e.className = 'console-err';
+      e.textContent = '✗ ' + (r && r.error ? r.error : '求值失败');
+      output.appendChild(e);
+      if(status) status.textContent = '错误';
+      return;
+    }
+    var ok = document.createElement('div'); ok.className = 'console-ok';
+    ok.textContent = '✓ ' + (r.returnValue || 'null');
+    output.appendChild(ok);
+    if(r.printed){
+      var pv = document.createElement('div'); pv.textContent = r.printed; output.appendChild(pv);
+    }
+    if(r.frame){
+      applyToViewport(r.frame);
+      var fm = document.createElement('div');
+      fm.textContent = '帧状态已应用（tick ' + r.frame.tick + '，视口预览，未落盘）';
+      output.appendChild(fm);
+    }
+    if(r.pipelineFrame){
+      var pm = document.createElement('div');
+      pm.textContent = '五步求值管线已执行（tick ' + r.pipelineFrame.tick + '，确定性对照帧）';
+      output.appendChild(pm);
+    }
+    if(status) status.textContent = '已求值';
+  }
+
+  function run(){
+    var code = input.value;
+    if(!code.trim()) return;
+    history.push(code); histIdx = history.length;
+    if(status) status.textContent = '求值中…';
+    var st = window.bbsState || {};
+    consoleReq('consoleEval', {
+      code: code, tick: st.cursor || 0, duration: st.duration || 120
+    }, renderResult);
+  }
+
+  function loadFunctions(){
+    consoleReq('consoleList', {}, function(r){
+      functions = (r && r.functions) || [];
+      fnList.innerHTML = '';
+      if(!functions.length){
+        var em = document.createElement('div'); em.className = 'console-empty';
+        em.textContent = '还没有函数。Ctrl+S 把当前代码存为函数。'; fnList.appendChild(em);
+        return;
+      }
+      functions.forEach(function(f){
+        var it = document.createElement('div'); it.className = 'console-fn-item';
+        it.textContent = f.name;
+        if(f.desc){ var sm = document.createElement('small'); sm.textContent = f.desc; it.appendChild(sm); }
+        it.title = '点击插入 fn("' + f.id + '", {...})';
+        it.onclick = function(){
+          var cur = input.value;
+          var call = 'fn("' + f.id + '", {t: ctx.localTick / ctx.duration})';
+          input.value = cur ? cur + '\n' + call : call;
+          input.focus();
+        };
+        fnList.appendChild(it);
+      });
+    });
+  }
+
+  function open(){
+    panel.classList.add('show');
+    loadFunctions();
+    setTimeout(function(){ input.focus(); }, 30);
+    __syncPtrOwner && __syncPtrOwner();
+  }
+  function close(){ panel.classList.remove('show'); __syncPtrOwner && __syncPtrOwner(); }
+  window.bbsOpenConsole = open;
+
+  var runBtn = document.getElementById('consoleRun'); if(runBtn) runBtn.onclick = run;
+  var saveBtn = document.getElementById('consoleSaveBtn');
+  var nameInput = document.createElement('input');
+  nameInput.className = 'console-name';
+  nameInput.placeholder = '函数名，回车确认';
+  nameInput.style.display = 'none';
+  if(saveBtn && nameInput){
+    saveBtn.parentNode.insertBefore(nameInput, saveBtn);
+  }
+  function doSave(){
+    var name = nameInput.value.trim() || ('console_fn_' + Date.now().toString(36));
+    consoleReq('consoleSave', { name: name, code: input.value }, function(r){
+      if(status) status.textContent = r && r.ok ? '已保存：' + name : '保存失败';
+      nameInput.style.display = 'none';
+      if(saveBtn) saveBtn.style.display = '';
+      loadFunctions();
+    });
+  }
+  if(saveBtn) saveBtn.onclick = function(){
+    nameInput.style.display = ''; saveBtn.style.display = 'none'; nameInput.focus(); nameInput.select();
+  };
+  if(nameInput) nameInput.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ e.preventDefault(); doSave(); }
+    if(e.key === 'Escape'){ e.preventDefault(); nameInput.style.display='none'; if(saveBtn) saveBtn.style.display=''; }
+  });
+  var refBtn = document.getElementById('consoleRefresh'); if(refBtn) refBtn.onclick = loadFunctions;
+  panel.addEventListener('click', function(e){ if(e.target === panel) close(); });
+
+  input.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); run(); return; }
+    if(e.key === 'ArrowUp' && !input.value.includes('\n')){
+      e.preventDefault();
+      if(histIdx > 0){ histIdx--; input.value = history[histIdx]; }
+      return;
+    }
+    if(e.key === 'ArrowDown' && !input.value.includes('\n')){
+      e.preventDefault();
+      if(histIdx < history.length - 1){ histIdx++; input.value = history[histIdx]; }
+      return;
+    }
+    if((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')){
+      e.preventDefault(); if(saveBtn) saveBtn.onclick(); return;
+    }
+  });
+
+  /* 全局快捷键：~ 或 Ctrl+` 呼出。必须放在 typing 判断之前，
+     否则输入框里按 ~ 会被当普通字符（命令面板 Ctrl+K 的同类处理）。 */
+  document.addEventListener('keydown', function(e){
+    var isConsole = (e.key === '`' || e.key === '~' || e.code === 'Backquote');
+    if(isConsole && !e.ctrlKey && !e.metaKey){ e.preventDefault(); panel.classList.contains('show') ? close() : open(); return; }
+    if(isConsole && (e.ctrlKey || e.metaKey) && panel.classList.contains('show')){ e.preventDefault(); close(); }
+  });
+
+  /* 窗口菜单入口 */
+  var opener = document.querySelector('.menu-dropdown .menu-item[data-panel="console"]');
+  if(opener) opener.onclick = function(){ open(); var dd = opener.closest('.menu-dropdown'); if(dd) dd.style.display='none'; };
+})();
+
+/* ===== 动作组状态机面板（任务书批次二 §5）=====
+   开发者/贡献者用：编辑进入/退出条件、跨动作变量、转出规则，单帧求值验证。 */
+(function(){
+  var modal = document.getElementById('stateMachineModal');
+  var listEl = document.getElementById('smStateList');
+  var editEl = document.getElementById('smEdit');
+  var editTitle = document.getElementById('smEditTitle');
+  var statusEl = document.getElementById('smStatus');
+  if(!modal || !listEl || !editEl) return;
+
+  var states = [];       /* [{clipId,name,entryConditions,exitConditions,vars,transitionOut}] */
+  var selected = -1;
+
+  function agReq(a, p, cb){
+    var id = 'ag' + (Date.now() + Math.floor(Math.random()*1000));
+    window.__bbsAgResult = function(r){ if(r && r.__id === id) cb(r); };
+    p = p || {}; p.__id = id; send(a, p);
+  }
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  /* 加/删状态用本地数据；条件/变量/转出每次编辑立即发 action 落后端。 */
+  function renderList(){
+    listEl.innerHTML = '';
+    states.forEach(function(st, i){
+      var it = document.createElement('div');
+      it.className = 'sm-state-item' + (i === selected ? ' sel' : '');
+      it.innerHTML = '<b>' + esc(st.name || st.clipId || '(未命名)') + '</b><small>clipId: ' + esc(st.clipId) + ' · 转出 ' + st.transitionOut.length + '</small>';
+      it.onclick = function(){ selected = i; renderList(); renderEdit(); };
+      listEl.appendChild(it);
+    });
+  }
+
+  function field(label, key, multiline){
+    var row = document.createElement('div'); row.className = 'insp-row';
+    var lb = document.createElement('label'); lb.textContent = label;
+    var inp = document.createElement(multiline ? 'textarea' : 'input');
+    if(!multiline) inp.type = 'text';
+    inp.value = states[selected][key] || '';
+    inp.onchange = function(){
+      states[selected][key] = inp.value;
+      agReq('agSetCondition', { clipId: states[selected].clipId, kind: key === 'exitConditions' ? 'exit' : 'entry', code: inp.value }, function(r){
+        if(statusEl) statusEl.textContent = r && r.ok ? '已保存条件' : '保存失败';
+      });
+    };
+    row.appendChild(lb); row.appendChild(inp); return row;
+  }
+
+  function renderEdit(){
+    editEl.innerHTML = '';
+    if(selected < 0 || !states[selected]){ editTitle.textContent = '选择一个状态'; return; }
+    var st = states[selected];
+    editTitle.textContent = '状态：' + (st.name || st.clipId);
+
+    /* clipId 必须能改：后端按子动作 id 关联状态，占位符求不到。 */
+    var idRow = document.createElement('div'); idRow.className = 'insp-row';
+    var idLb = document.createElement('label'); idLb.textContent = '子动作 clipId（必填，动作组里那个子动作的 ID）';
+    var idInp = document.createElement('input'); idInp.type = 'text'; idInp.value = st.clipId;
+    idInp.onchange = function(){ st.clipId = idInp.value.trim(); renderList(); };
+    idRow.appendChild(idLb); idRow.appendChild(idInp); editEl.appendChild(idRow);
+
+    editEl.appendChild(field('进入条件（返回 true 才进入）', 'entryConditions', true));
+    editEl.appendChild(field('退出条件（返回 true 才转出）', 'exitConditions', true));
+
+    /* 变量 */
+    var vrow = document.createElement('div'); vrow.className = 'insp-row';
+    var vlb = document.createElement('label'); vlb.textContent = '变量（key=数值，每行一个）';
+    var vta = document.createElement('textarea');
+    vta.value = Object.keys(st.vars).map(function(k){ return k + '=' + st.vars[k]; }).join('\n');
+    vta.onchange = function(){
+      st.vars = {};
+      vta.value.split('\n').forEach(function(line){
+        var m = line.match(/^\s*([\w]+)\s*=\s*(-?[\d.]+)\s*$/);
+        if(m) st.vars[m[1]] = parseFloat(m[2]);
+      });
+      Object.keys(st.vars).forEach(function(k){
+        agReq('agSetVar', { clipId: st.clipId, key: k, value: st.vars[k] }, function(r){
+          if(statusEl) statusEl.textContent = r && r.ok ? '已保存变量' : '保存失败';
+        });
+      });
+    };
+    vrow.appendChild(vlb); vrow.appendChild(vta); editEl.appendChild(vrow);
+
+    /* 转出规则 */
+    var th = document.createElement('div'); th.className = 'sm-subhead'; th.textContent = '转出规则';
+    editEl.appendChild(th);
+    st.transitionOut.forEach(function(t, ti){
+      var box = document.createElement('div'); box.className = 'sm-trans';
+      var r1 = document.createElement('div'); r1.className = 'row';
+      var toInp = document.createElement('input'); toInp.type = 'text'; toInp.placeholder = '目标 clipId'; toInp.value = t.to;
+      var blInp = document.createElement('input'); blInp.type = 'number'; blInp.min = '0'; blInp.max = '1'; blInp.step = '0.1'; blInp.value = t.blend;
+      r1.appendChild(toInp); r1.appendChild(blInp); box.appendChild(r1);
+      var whenInp = document.createElement('input'); whenInp.type = 'text'; whenInp.placeholder = 'when 脚本（为空=总成立）'; whenInp.value = t.when;
+      box.appendChild(whenInp);
+      function commit(){
+        t.to = toInp.value; t.blend = parseFloat(blInp.value) || 0; t.when = whenInp.value;
+        agReq('agSetTransition', { clipId: st.clipId, to: t.to, when: t.when, blend: t.blend }, function(r){
+          if(statusEl) statusEl.textContent = r && r.ok ? '已保存转出' : '保存失败';
+        });
+      }
+      toInp.onchange = commit; blInp.onchange = commit; whenInp.onchange = commit;
+      editEl.appendChild(box);
+    });
+    var addBtn = document.createElement('button'); addBtn.className = 'btn'; addBtn.textContent = '+ 转出规则';
+    addBtn.onclick = function(){
+      var t = { to: '', when: '', blend: 1 }; st.transitionOut.push(t); renderEdit();
+    };
+    editEl.appendChild(addBtn);
+  }
+
+  function open(){
+    modal.classList.add('show');
+    if(statusEl) statusEl.textContent = '';
+    /* 首次打开：提示输入状态（当前后端不推子动作 id，开发者手输 clipId）。 */
+    if(!states.length){
+      states.push({ clipId: 'enter_clip_id', name: '新状态', entryConditions: '', exitConditions: '', vars: {}, transitionOut: [] });
+      selected = 0;
+    }
+    renderList(); renderEdit();
+    showModalLayer && showModalLayer(modal);
+    __syncPtrOwner && __syncPtrOwner();
+  }
+  window.bbsOpenStateMachine = open;
+
+  var btn = document.getElementById('aeSmBtn'); if(btn) btn.onclick = open;
+  var closeBtn = document.getElementById('smClose'); if(closeBtn) closeBtn.onclick = function(){ modal.classList.remove('show'); };
+  var addBtn = document.getElementById('smAddState');
+  if(addBtn) addBtn.onclick = function(){
+    var id = 'state_' + (states.length + 1);
+    states.push({ clipId: id, name: id, entryConditions: '', exitConditions: '', vars: {}, transitionOut: [] });
+    selected = states.length - 1; renderList(); renderEdit();
+    if(statusEl) statusEl.textContent = '新状态 ' + id + '（clipId 需改成真实子动作 id）';
+  };
+  var evalBtn = document.getElementById('smEval');
+  if(evalBtn) evalBtn.onclick = function(){
+    if(selected < 0) return;
+    var st = states[selected];
+    var st8 = window.bbsState || {};
+    agReq('agEvaluate', { tick: st8.cursor || 0, clipId: st.clipId }, function(r){
+      if(!r || !r.ok){ if(statusEl) statusEl.textContent = '求值失败：' + (r && r.error); return; }
+      var vars = Object.keys(r.vars || {}).map(function(k){ return k + '=' + r.vars[k]; }).join(', ');
+      if(statusEl) statusEl.textContent = '激活: ' + r.activeClipId + ' · blend ' + r.blend + ' · vars {' + vars + '}';
+    });
+  };
 })();
 
 renderAll();

@@ -9,9 +9,6 @@ import lingfeng.bbsnext.cubic.model.ArmorSlot;
 import lingfeng.bbsnext.cubic.model.ArmorType;
 import lingfeng.bbsnext.cubic.model.View;
 import lingfeng.bbsnext.cubic.model.bobj.BOBJModel;
-import lingfeng.bbsnext.cubic.render.CubicMatrixRenderer;
-import lingfeng.bbsnext.cubic.render.CubicRenderer;
-import lingfeng.bbsnext.cubic.render.vao.BOBJModelVAO;
 import lingfeng.bbsnext.bobj.BOBJLoader;
 import lingfeng.bbsnext.data.DataStorageUtils;
 import lingfeng.bbsnext.data.types.BaseType;
@@ -236,15 +233,13 @@ public class ModelInstance implements IModelInstance
     {
         if (this.model instanceof Model model)
         {
-            PoseStack stack = new PoseStack();
-            CubicMatrixRenderer renderer = new CubicMatrixRenderer(model);
-
-            CubicRenderer.processRenderModel(renderer, null, stack, model);
+            ModelMatrixCapture capture = new ModelMatrixCapture(model);
+            capture.capture(model);
 
             for (ModelGroup group : model.getAllGroups())
             {
-                Matrix4f matrix = new Matrix4f(renderer.matrices.get(group.index));
-                Matrix4f origin = new Matrix4f(renderer.origins.get(group.index));
+                Matrix4f matrix = new Matrix4f(capture.getMatrices().get(group.index));
+                Matrix4f origin = new Matrix4f(capture.getOrigins().get(group.index));
 
                 matrix.translate(
                     group.initial.translate.x / 16,
@@ -277,11 +272,6 @@ public class ModelInstance implements IModelInstance
         }
     }
 
-    /**
-     * Write BOBJ mesh vertices into a native VertexConsumer. The skeletal
-     * transform was already baked into {@link BOBJModelVAO#tmpVertices} by
-     * updateMesh(); the remaining pose transform is applied here.
-     */
 }
 
 

@@ -1,10 +1,11 @@
 package lingfeng.bbsnext.actors;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonElement;
 import lingfeng.bbsnext.BBSMod;
 import lingfeng.bbsnext.data.JsonStorage;
+import lingfeng.bbsnext.plugins.PropertyRegistry;
 import lingfeng.bbsnext.data.types.BaseType;
 import lingfeng.bbsnext.data.types.ByteType;
 import lingfeng.bbsnext.data.types.FloatType;
@@ -14,8 +15,6 @@ import lingfeng.bbsnext.data.types.MapType;
 import lingfeng.bbsnext.data.types.StringType;
 
 import java.io.File;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -36,8 +35,6 @@ import java.util.List;
  */
 public class ModuleRegistry
 {
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
-
     private static List<ModuleDefinition> cache;
 
     public static List<ModuleDefinition> getAll()
@@ -73,9 +70,9 @@ public class ModuleRegistry
 
                 try
                 {
-                    list.add(ModuleDefinition.readFromZip(file));
+                    list.add(ModuleDefinition.read(file));
                 }
-                catch (IOException e)
+                catch (Throwable e)
                 {
                     BBSMod.LOGGER.warn("[ModuleRegistry] 模块文件读取失败，已跳过: {}", file.getName(), e);
                 }
@@ -83,6 +80,53 @@ public class ModuleRegistry
         }
 
         cache = list;
+
+        /* 模块自描述的参数必须自动进检视面板。此前只靠 PluginAPI.defineModule 注册，
+         * 磁盘 .bsm 加载时漏注册 → 面板看不到模块可调项。此处统一重建模块 spec。 */
+        registerSpecs();
+    }
+
+    /**
+     * 把所有已加载模块的参数声明转成检视面板规格，注册进 {@link PropertyRegistry}。
+     * 先清旧模块 spec 再重建，避免卸载/改名后残留；脚本直接注册的属性（无 module 字段）保留。
+     */
+    public static void registerSpecs()
+    {
+        PropertyRegistry.removeAllModules();
+
+        for (ModuleDefinition def : getAll())
+        {
+            for (ModuleDefinition.ModuleValue v : def.values)
+            {
+                if (v.key == null || v.key.isEmpty())
+                {
+                    continue;
+                }
+
+                JsonObject p = new JsonObject();
+                p.addProperty("key", v.key);
+                p.addProperty("label", v.label == null || v.label.isEmpty() ? v.key : v.label);
+                p.addProperty("type", v.type == null ? "float" : v.type);
+                p.addProperty("module", def.id);
+                p.addProperty("keyframeable", v.keyframeable);
+                p.addProperty("min", v.min);
+                p.addProperty("max", v.max);
+
+                String group = (v.group == null || v.group.isEmpty()) ? def.name : v.group;
+                if (group != null && !group.isEmpty()) p.addProperty("group", group);
+                if (v.description != null && !v.description.isEmpty()) p.addProperty("description", v.description);
+
+                if (v.def != null) p.add("default", v.def);
+                if (!v.options.isEmpty())
+                {
+                    JsonArray opts = new JsonArray();
+                    for (JsonElement o : v.options) opts.add(o);
+                    p.add("options", opts);
+                }
+
+                PropertyRegistry.register(p);
+            }
+        }
     }
 
     public static ModuleDefinition find(String id)
@@ -150,7 +194,9 @@ public class ModuleRegistry
             File target = fileOf(def);
             Path tmp = target.toPath().resolveSibling(target.getName() + ".tmp");
 
-            Files.write(tmp, GSON.toJson(def.toJson()).getBytes(StandardCharsets.UTF_8));
+            /* .bsm 的物理格式是 zip（module.json），写入必须与 read 端一致。
+             * 旧实现在这写纯 JSON，而 reload 用 ZipFile 读 → 保存即坏，此处修正。 */
+            def.writeToZip(tmp.toFile());
             Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
 
             if (cache != null)
@@ -310,7 +356,7 @@ public class ModuleRegistry
 
             try
             {
-                ModuleDefinition existing = ModuleDefinition.readFromZip(file);
+                ModuleDefinition existing = ModuleDefinition.read(file);
 
                 if (def.id.equals(existing.id))
                 {

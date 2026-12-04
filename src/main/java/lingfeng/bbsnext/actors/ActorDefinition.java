@@ -2,6 +2,7 @@ package lingfeng.bbsnext.actors;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import lingfeng.bbsnext.data.FormatHeader;
 import lingfeng.bbsnext.data.JsonStorage;
 import lingfeng.bbsnext.data.types.BaseType;
 import lingfeng.bbsnext.data.types.MapType;
@@ -42,6 +43,14 @@ public class ActorDefinition
     /** 模型来源：原版实体 id、模型文件引用，或插件自己声明的标识。 */
     public String model = "";
 
+    /** 作者（谁声明的这个角色）。 */
+    public String author = "";
+
+    /** 外观类型：纯框架（只有骨架、无贴图）或 框架 + 可更换贴图。默认带贴图。 */
+    public static final String APPEARANCE_FRAME = "frame";
+    public static final String APPEARANCE_TEXTURED = "textured";
+    public String appearanceType = APPEARANCE_TEXTURED;
+
     /** 原样喂给 ModelInstance.applyConfig —— 含全部挂点。 */
     public final MapType config = new MapType();
 
@@ -75,6 +84,8 @@ public class ActorDefinition
         root.addProperty("name", this.name);
         root.addProperty("kind", this.kind);
         root.addProperty("model", this.model);
+        root.addProperty("author", this.author);
+        root.addProperty("appearanceType", this.appearanceType);
         root.add("config", JsonStorage.toJson(this.config));
 
         com.google.gson.JsonArray mods = new com.google.gson.JsonArray();
@@ -89,12 +100,16 @@ public class ActorDefinition
 
     public static ActorDefinition fromJson(JsonObject root)
     {
+        FormatHeader.validate(root, FORMAT, VERSION);
+
         ActorDefinition def = new ActorDefinition();
 
         def.id = string(root, "id", "");
         def.name = string(root, "name", "");
         def.kind = string(root, "kind", KIND_BBSACTOR);
         def.model = string(root, "model", "");
+        def.author = string(root, "author", "");
+        def.appearanceType = string(root, "appearanceType", APPEARANCE_TEXTURED);
 
         JsonElement config = root.get("config");
 

@@ -2,7 +2,7 @@
     "schemaVersion": 1,
     "id": "bbs-next",
     "version": "${version}",
-    "name": "Blockbuster Studio Next",
+    "name": "Rimeflow",
     "description": "下一代视频制作模组 - The next generation video production mod for Minecraft",
     "authors": [
         "McHorse",
@@ -28,7 +28,6 @@
     },
     "mixins": [
         "bbs.mixins.json",
-        "bbs.title.mixins.json",
         "bbs.client.mixins.json"
     ],
     "accessWidener": "bbs.accesswidener",

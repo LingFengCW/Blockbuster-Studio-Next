@@ -7,8 +7,6 @@ import lingfeng.bbsnext.cubic.IModel;
 import lingfeng.bbsnext.cubic.MolangHelper;
 import lingfeng.bbsnext.cubic.data.animation.Animation;
 import lingfeng.bbsnext.cubic.data.model.ModelGroup;
-import lingfeng.bbsnext.cubic.render.vao.BOBJModelSimpleVAO;
-import lingfeng.bbsnext.cubic.render.vao.BOBJModelVAO;
 import lingfeng.bbsnext.forms.entities.IEntity;
 import lingfeng.bbsnext.utils.pose.Pose;
 import lingfeng.bbsnext.utils.pose.PoseTransform;
@@ -26,7 +24,6 @@ public class BOBJModel implements IModel
     private BOBJArmature armature;
     private BOBJLoader.CompiledData meshData;
 
-    private BOBJModelVAO vao;
     private boolean simple;
 
     public BOBJModel(BOBJArmature armature, BOBJLoader.CompiledData meshData, boolean simple)
@@ -46,27 +43,12 @@ public class BOBJModel implements IModel
         return this.meshData;
     }
 
-    public BOBJModelVAO getVao()
-    {
-        return this.vao;
-    }
-
     public void delete()
     {
-        if (this.vao != null)
-        {
-            this.vao.delete();
-
-            this.vao = null;
-        }
     }
 
     public void setup()
     {
-        this.vao = this.simple
-            ? new BOBJModelSimpleVAO(this.meshData)
-            : new BOBJModelVAO(this.meshData);
-
         this.armature.setupMatrices();
     }
 

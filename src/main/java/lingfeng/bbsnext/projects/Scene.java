@@ -220,6 +220,44 @@ public class Scene
         track.keys.sort((a, b) -> Integer.compare(a.tick, b.tick));
     }
 
+    /**
+     * 删除一个 Replay 后重映射角色属性轨：ri 是 replay 在 film.replays 里的下标，
+     * 删除会让后续所有下标 -1。被删角色的轨直接丢弃，其余轨 ri-1。
+     * 不调用本方法，删角色后别人的属性关键帧会静默错位到相邻角色身上。
+     */
+    public void onReplayRemoved(int removedIndex)
+    {
+        this.ensureActorPropTracks();
+
+        for (java.util.Iterator<ActorPropTrack> it = this.actorPropTracks.iterator(); it.hasNext();)
+        {
+            ActorPropTrack t = it.next();
+
+            if (t.ri == removedIndex)
+            {
+                it.remove();
+            }
+            else if (t.ri > removedIndex)
+            {
+                t.ri--;
+            }
+        }
+    }
+
+    /** 撤销删除 Replay 时的逆操作：ri >= 插入点的轨全部 +1。 */
+    public void onReplayRestored(int insertedIndex)
+    {
+        this.ensureActorPropTracks();
+
+        for (ActorPropTrack t : this.actorPropTracks)
+        {
+            if (t.ri >= insertedIndex)
+            {
+                t.ri++;
+            }
+        }
+    }
+
     /** 移除角色属性轨上某 tick 的关键帧（◆ 中间态点击 = 取消该帧关键帧）。 */
     public void removeActorPropKeyframe(int ri, String key, int tick)
     {

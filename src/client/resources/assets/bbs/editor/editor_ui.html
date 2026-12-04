@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<title>BBS 重构动画编辑器</title>
+<title>泠瀑 · 专业动画编辑器</title>
 <link rel="stylesheet" href="editor.css">
 </head>
 <body>
@@ -12,10 +12,10 @@
 
 <div class="title-bar">
   <img class="ico" src="svg/work.svg">
-  <span id="projName">BBS 编辑器</span>
+  <span id="projName">泠瀑编辑器</span>
   <span class="title-dirty" id="dirtyMark">*</span>
   <span id="filmName" style="color:var(--c-text-3)"></span>
-  <div class="title-btn" id="btnSave" data-i18n="menu.save"><img class="ico" src="svg/gip-save.svg"> S('menu.save')</div>
+  <div class="title-btn" id="btnSave" data-i18n="menu.save"><img class="ico" src="svg/gip-save.svg"> 保存</div>
   <div class="title-btn theme-toggle" id="btnTheme" title="切换明暗主题">主题</div>
   <div class="title-btn" id="btnClose" data-i18n="menu.close"><img class="ico" src="svg/close.svg"> 关闭</div>
 </div>
@@ -44,6 +44,15 @@
   </div></div>
   <div class="menu-top-item" data-i18n="menu.window">窗口<div class="menu-dropdown">
     <div class="menu-item" data-a="togglePlay" data-i18n="menu.previewPlay">预览播放</div>
+    <div class="menu-divider"></div>
+    <div class="menu-item" data-panel="action">动作编辑器</div>
+    <div class="menu-item" data-panel="fx">特效工作区</div>
+    <div class="menu-item" data-panel="quick">快速创作台</div>
+    <div class="menu-item" data-panel="studio">建模面板组</div>
+    <div class="menu-item" data-panel="module">模块参数</div>
+    <div class="menu-item" data-panel="console">动画控制台 <span class="menu-key">~</span></div>
+    <div class="menu-divider"></div>
+    <div class="menu-item" id="mwReset">重置面板布局</div>
   </div></div>
   <div class="menu-top-item" data-i18n="menu.help">帮助<div class="menu-dropdown">
     <div class="menu-item" id="mHelpTour" data-i18n="menu.helpTour">新手引导</div>
@@ -95,7 +104,7 @@
   <!-- 部件池：页面构建器按 layout schema 把下列 data-widget 节点挂载到对应 region（保留 data-a/send 桥接不变） -->
   <div id="widgetPool" style="display:none">
     <div class="asset-panel" id="assetBox" data-widget="resourceLibrary">
-      <div class="asset-head"><span id="btnCollapse" title="折叠/展开素材箱" data-i18n-title="bin.collapse">⟨</span><span><span data-i18n="bin.title">素材资源箱</span> <span style="color:var(--c-text-3);font-size:11px">(<span data-i18n="bin.createHint">右键空白新建</span>)</span></span><span id="btnMaxAsset" class="max-btn" title="最大化素材库">▢</span></div>
+      <div class="asset-head"><span id="btnCollapse" title="折叠/展开素材箱" data-i18n-title="bin.collapse">⟨</span><span><span data-i18n="bin.title">素材资源箱</span> <span style="color:var(--c-text-3);font-size:11px">(<span data-i18n="bin.createHint">右键空白新建</span>)</span></span></div>
       <input class="asset-search" id="assetSearch" type="text" placeholder="搜索素材…">
       <div class="asset-detail" id="assetDetail"></div>
       <div class="asset-list" id="assetList"></div>
@@ -109,7 +118,6 @@
         <button id="vpShot" title="截图" data-i18n-title="tb.screenshot"><img class="ico" src="svg/camera.svg"></button>
         <button id="vpExport" title="导出视频（MP4 / H.264 离线编码）"><img class="ico" src="svg/gip-save.svg"></button>
         <button id="vpCamReset" title="相机复位到 0,0,0"><img class="ico" src="svg/gip-camera.svg"></button>
-        <button id="btnMaxView" class="ico-btn" title="最大化视口"><img class="ico" src="svg/gip-maximize.svg"></button>
         <span style="width:1px;height:18px;background:var(--c-border-2);margin:0 4px;"></span>
         <button id="clipNone" class="active" title="剪切蒙版：无"><img class="ico" src="svg/gip-clip-none.svg"></button>
         <button id="clipRect" title="剪切蒙版：矩形"><img class="ico" src="svg/gip-clip-rect.svg"></button>
@@ -158,7 +166,6 @@
         <button id="tlSplit" title="在播放头拆分 (Shift+S)" data-i18n-title="tl.splitTitle"><img class="ico" src="svg/gip-split.svg"></button>
         <button id="tlAddMarker" title="在播放头添加标记 (M)"><img class="ico" src="svg/gip-marker.svg"></button>
         <span class="tl-tb-flex"></span>
-        <button id="btnMaxTl" title="最大化时间轴"><img class="ico" src="svg/gip-maximize.svg"></button>
       </div>
       <div class="timeline-tabs">
         <div class="tab-item active" id="tabFilm">主序列</div>
@@ -188,7 +195,7 @@
   <span class="sb-sep"></span>
   <span><span class="sb-tag">状态</span> <span id="sbCtx">就绪</span></span>
   <span class="sb-sep"></span>
-          <span class="sb-save" id="sbSave"><span class="dot"></span><span id="sbSaveTxt">自动保存</span></span>
+          <span class="sb-save" id="sbSave"><span class="dot"></span><span id="sbSaveTxt">已保存</span></span>
           <span class="sb-sep"></span>
           <span class="sb-lang dd" id="langDD"></span>
           <span class="sb-right">快捷键：<span class="sb-kbd">空格</span>播放 <span class="sb-kbd">Ctrl+K</span>命令 <span class="sb-kbd">←/→</span>逐帧 <span class="sb-kbd">M</span>标记 <span class="sb-kbd">S</span>吸附 <span class="sb-kbd">右键素材箱</span>新建</span>
@@ -199,6 +206,22 @@
     <input id="cpInput" class="cp-input" placeholder="输入命令… (Ctrl+K 打开 / 输入关键字过滤)">
     <div class="cp-list" id="cpList"></div>
     <div class="cp-foot">↑ ↓ 选择 · Enter 执行 · Esc 关闭</div>
+  </div>
+</div>
+<div class="cmd-palette" id="consolePanel">
+  <div class="console-box">
+    <div class="console-head"><span>动画控制台</span><span class="console-hint">Enter 求值 · Shift+Enter 换行 · ↑↓ 历史 · Ctrl+S 存为函数 · Esc 关闭</span></div>
+    <div class="console-body">
+      <div class="console-main">
+        <textarea id="consoleInput" class="console-input" spellcheck="false" placeholder='ctx.tick / ctx.actor / fn("bounce", {t:...}) / stateInspect(ctx.tick)'></textarea>
+        <div id="consoleOutput" class="console-output"></div>
+      </div>
+      <div class="console-side">
+        <div class="console-side-head">函数库 <button id="consoleRefresh" class="ghost" title="刷新函数库">↻</button></div>
+        <div id="consoleFnList" class="console-fn-list"></div>
+      </div>
+    </div>
+    <div class="console-foot"><button id="consoleRun" class="ok">求值</button><button id="consoleSaveBtn" class="btn">存为函数</button><span id="consoleStatus"></span></div>
   </div>
 </div>
 <div class="tip-bubble" id="tipBubble"></div>
@@ -245,6 +268,11 @@
   <div class="ctx-divider"></div>
   <div class="ctx-main-item" data-a="save" data-i18n="ctx.saveWork"><img class="ico" src="svg/gip-save.svg"> 保存作品</div>
   <div class="ctx-main-item" data-a="closeEditor" data-i18n="ctx.closeEditor"><img class="ico" src="svg/close.svg"> 关闭编辑器</div>
+</div>
+
+<div class="context-menu" id="actorDefCtx">
+  <div class="menu-item" data-act="info">编辑信息</div>
+  <div class="menu-item" data-act="slot">加挂点</div>
 </div>
 
 <div class="context-menu" id="clipCtx">
@@ -378,6 +406,7 @@
         <button class="btn" id="aeGroupBtn" title="已合成的动作组：选中即加入当前角色时间轴，也可拖到下方时间轴" data-i18n-title="ae.groupTitle" data-i18n="ae.group">▾ 动作组</button>
         <div class="ae-group-menu" id="aeGroupMenu"></div>
       </div>
+      <button class="btn" id="aeSmBtn" title="编辑当前动作组的状态机：进入/退出条件、变量、转出规则">状态机</button>
       <span class="ae-spacer"></span>
       <button class="btn" id="aeClose" data-i18n="dlg.close">关闭</button>
     </div>
@@ -395,6 +424,25 @@
         <label class="cc-item"><input type="checkbox" data-track="potion"><span class="cc-dot potion"></span>药水<input type="number" value="0" min="0" data-count="potion"></label>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- 动作组状态机：读前态、决策下一动作、跨动作变量 -->
+<div class="modal-mask" id="stateMachineModal">
+  <div class="ae sm">
+    <div class="ae-head"><span class="ae-title">动作组状态机</span><span class="console-hint" id="smGroupLabel"></span><span class="ae-spacer"></span><button class="btn" id="smClose">关闭</button></div>
+    <div class="sm-body">
+      <div class="sm-left">
+        <div class="sm-subhead">状态（子动作）</div>
+        <div id="smStateList" class="sm-state-list"></div>
+        <button class="btn" id="smAddState">+ 当前动作组的所有子动作</button>
+      </div>
+      <div class="sm-right">
+        <div class="sm-subhead" id="smEditTitle">选择一个状态</div>
+        <div id="smEdit" class="sm-edit"></div>
+      </div>
+    </div>
+    <div class="console-foot"><button class="btn" id="smEval">单帧求值</button><span id="smStatus"></span></div>
   </div>
 </div>
 
@@ -447,7 +495,14 @@
     <div class="modal-title" id="groupMetaTitle">动作信息</div>
     <div class="modal-body">
       <div class="modal-field"><label>作者（谁弄出来的）</label><input id="gmAuthor" type="text" placeholder="你的名字 / 工作室"></div>
-      <div class="modal-field"><label>适用实体 / 自定义组 id（逗号分隔，留空=任意）</label><input id="gmAppliesTo" type="text" placeholder="minecraft:zombie,my_group"></div>
+      <div class="modal-field"><label>适用角色</label>
+        <select id="gmBindMode">
+          <option value="all">全部角色都能用</option>
+          <option value="whitelist">只限下列角色</option>
+          <option value="blacklist">除下列角色外都能用</option>
+        </select>
+      </div>
+      <div class="modal-field"><label>角色清单</label><div id="gmBindActors" class="bind-actors"></div></div>
     </div>
     <div class="modal-actions">
       <button class="btn" id="groupMetaCancel">取消</button>
@@ -455,6 +510,197 @@
     </div>
   </div>
 </div>
+</div>
+
+<!-- 特效工作区：bbs_editor/fx/*.frag 列表 + GLSL 编辑器，玩家可直接做后期特效 -->
+<div class="modal-mask" id="fxWorkbench">
+  <div class="ae fx-wb">
+    <div class="ae-head">
+      <span class="ae-title">特效工作区 · 后期着色器</span>
+      <span class="fx-hint">bbs_editor/fx/ 下的 .frag 文件，选中即预览；空文件 = 关闭特效</span>
+      <span class="ae-spacer"></span>
+      <button class="btn" id="fxNew" title="新建 .frag 特效文件">新建</button>
+      <button class="btn" id="fxReload" title="从磁盘重新读取">重载</button>
+      <button class="btn" id="fxClose">关闭</button>
+    </div>
+    <div class="fx-body">
+      <div class="fx-files" id="fxFiles"></div>
+      <div class="fx-editor">
+        <div class="fx-editor-head">
+          <input id="fxName" type="text" placeholder="特效文件名（.frag）" spellcheck="false">
+          <label class="fx-none"><input type="checkbox" id="fxNone"> 不用特效（原版）</label>
+          <button class="btn ok" id="fxApply">保存并启用</button>
+          <button class="btn" id="fxDelete">删除</button>
+        </div>
+        <div class="fx-meta" id="fxMetaRow">
+          <label>显示名 <input id="fxTitle" type="text" placeholder="特效显示名" spellcheck="false"></label>
+          <span class="fx-applies-label">作用轨道</span>
+          <span id="fxApplies" class="fx-applies"></span>
+        </div>
+        <textarea id="fxCode" spellcheck="false" wrap="off" placeholder="// @name 我的特效&#10;// @appliesTo camera,replay&#10;precision mediump float; ...&#10;可用: vUV / uSrc / uTexel / uTone / uBloom&#10;必须写 gl_FragColor"></textarea>
+        <div class="fx-status" id="fxStatus"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 快速创作台：模板 / 流程组 / 代码控制组件（泠瀑差异化核心，区别于专业动画师路线） -->
+<div class="modal-mask" id="quickWorkbench">
+  <div class="ae fx-wb">
+    <div class="ae-head">
+      <span class="ae-title">快速创作台 · 模板 / 流程 / 代码组件</span>
+      <span class="fx-hint">bbs-n/quick/ 下的可分发创作包；新手三步出片</span>
+      <span class="ae-spacer"></span>
+      <button class="btn" id="qkNew" title="新建创作包">新建</button>
+          <button class="btn" id="qkCapture" title="把当前角色片段转成通用动作流程">录制转流程</button>
+          <button class="btn" id="qkRecordToAction" title="把当前角色已录的位置轨迹转成可复用动作片段">轨迹转动作</button>
+          <button class="btn" id="qkGenSeq" title="把当前角色片段生成可复用动作序列">生成动作序列</button>
+      <button class="btn" id="qkReload" title="从磁盘重新读取">重载</button>
+      <button class="btn" id="qkClose">关闭</button>
+    </div>
+    <div class="fx-body">
+      <div class="fx-files" id="qkFiles"></div>
+      <div class="fx-editor">
+        <div class="fx-editor-head">
+          <select id="qkKind" title="创作包类型">
+            <option value="template">动画模板（整套骨架）</option>
+            <option value="flow">流程组（动作序列）</option>
+            <option value="ctrl">代码控制组件（脚本生成关键帧）</option>
+            <option value="env">环境光源配置器（雾/光照/后处理）</option>
+            <option value="seq">动作序列（快速序列生成）</option>
+          </select>
+          <input id="qkName" type="text" placeholder="名称" spellcheck="false">
+          <button class="btn ok" id="qkSave">保存</button>
+          <button class="btn" id="qkDelete">删除</button>
+        </div>
+        <div class="fx-meta" id="qkMetaRow">
+          <label>说明 <input id="qkDesc" type="text" placeholder="一句话说明这个包做什么" spellcheck="false"></label>
+          <label>起点 tick <input id="qkTick" type="number" value="0" min="0" step="1"></label>
+          <label><input type="checkbox" id="qkReplace"> 替换角色片段</label>
+        </div>
+        <div id="qkEnv" class="qk-env" style="display:none">
+          <label>时间 <input id="qkEnvTime" type="number" value="0.5" min="0" max="1" step="0.05"></label>
+          <label>太阳 <input id="qkEnvSun" type="number" value="1" min="0" max="2" step="0.1"></label>
+          <label>环境 <input id="qkEnvAmb" type="number" value="1" min="0" max="2" step="0.1"></label>
+          <label>雾浓度 <input id="qkEnvFog" type="number" value="0.02" min="0" max="0.2" step="0.005"></label>
+          <label><input id="qkEnvFogOn" type="checkbox" checked> 雾</label>
+          <label><input id="qkEnvShadow" type="checkbox" checked> 阴影</label>
+          <label><input id="qkEnvTone" type="checkbox"> 色调映射</label>
+          <label><input id="qkEnvBloom" type="checkbox"> 泛光</label>
+          <label>材质包 <input id="qkEnvPack" type="text" value="vanilla" spellcheck="false"></label>
+        </div>
+        <div id="qkSteps" class="qk-steps"></div>
+        <div id="qkParams" class="qk-params" title="代码组件参数：键名/默认值/类型，脚本里用 params.键名 读取"></div>
+        <button class="btn" id="qkAddParam" style="margin:4px 0" title="给代码组件加一个可调参数">+ 参数</button>
+        <textarea id="qkCode" spellcheck="false" wrap="off" placeholder="代码控制组件用的 JavaScript。&#10;可用变量：tick / end / ri / params / emit(ri, key, tick, value)&#10;例：for(var t=0;t&lt;=end;t+=10) emit(ri,'sway',t,Math.sin(t/20)*params.amp);"></textarea>
+        <div class="fx-status" id="qkStatus"></div>
+        <div class="qk-actions">
+          <button class="btn ok" id="qkApply">套用到当前作品</button>
+          <button class="btn" id="qkRun">运行代码组件</button>
+          <button class="btn" id="qkAddStep">+ 动作步骤</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 建模相关面板：各自独立，由「建模」按钮注册进左右停靠栏。
+     层级树管结构，属性检查器管参数，蒙版面板管遮挡，表情面板管眨眼预设。 -->
+<div id="stTreePanel" class="st-panel" style="display:none">
+  <div class="st-head">
+    <span>模型层级</span>
+    <button class="btn" id="stNew" title="新建空白模型">+</button>
+    <button class="btn" id="stDelete" title="删除当前模型">−</button>
+  </div>
+  <div class="st-files" id="stFiles"></div>
+  <div class="st-sub">名称 <input id="stName" type="text" spellcheck="false"></div>
+  <div class="st-tree" id="stTree"></div>
+  <div class="st-foot">
+    <button class="btn" id="stAddGroup">+ 组</button>
+    <button class="btn" id="stDelGroup">− 组</button>
+    <button class="btn" id="stHumanTemplate" title="一键生成头/身/双臂/双腿的基础人形，之后可继续改">人形模板</button>
+    <button class="btn ok" id="stSave">保存</button>
+  </div>
+</div>
+
+<div id="stPropPanel" class="st-panel" style="display:none">
+  <div class="st-head"><span>属性检查器</span><span id="stSelTitle" class="st-sub"></span></div>
+  <div class="st-sub">父对象 <select id="stParent"></select>
+    <label><input type="checkbox" id="stVisible" checked> 可见</label>
+  </div>
+  <div id="stGroupProps" class="st-grid">
+    <label>位置 X <input id="stGX" type="number" step="0.5" value="0"></label>
+    <label>Y <input id="stGY" type="number" step="0.5" value="0"></label>
+    <label>Z <input id="stGZ" type="number" step="0.5" value="0"></label>
+    <label>旋转 X <input id="stGRX" type="number" step="15" value="0"></label>
+    <label>Y <input id="stGRY" type="number" step="15" value="0"></label>
+    <label>Z <input id="stGRZ" type="number" step="15" value="0"></label>
+  </div>
+  <div class="st-head2">方块 <button class="btn" id="stAddCube">+ 方块</button><button class="btn" id="stDelCube">− 方块</button></div>
+  <div id="stCubeProps" class="st-grid">
+    <label>起点 X <input id="stCX" type="number" step="0.5" value="0"></label>
+    <label>Y <input id="stCY" type="number" step="0.5" value="0"></label>
+    <label>Z <input id="stCZ" type="number" step="0.5" value="0"></label>
+    <label>尺寸 X <input id="stSW" type="number" step="0.5" value="4"></label>
+    <label>Y <input id="stSH" type="number" step="0.5" value="4"></label>
+    <label>Z <input id="stSD" type="number" step="0.5" value="4"></label>
+    <label>旋转 X <input id="stCRX" type="number" step="15" value="0"></label>
+    <label>Y <input id="stCRY" type="number" step="15" value="0"></label>
+    <label>Z <input id="stCRZ" type="number" step="15" value="0"></label>
+    <label>颜色 <select id="stColor"></select></label>
+  </div>
+  <div class="st-foot"><button class="btn ok" id="stApply">套用到当前角色</button></div>
+</div>
+
+<div id="stMaskPanel" class="st-panel" style="display:none">
+  <div class="st-head"><span>蒙版</span></div>
+  <div class="st-tabs">
+    <button class="btn on" data-tab="3d">3D 蒙版</button>
+    <button class="btn" data-tab="2d">通用 2D 蒙版</button>
+  </div>
+  <div id="stTab3d" class="st-tab">
+    <div class="st-sub">用 <select id="stMaskSource"></select> 盖住 <select id="stMaskTarget"></select></div>
+    <div id="stMaskList" class="st-tree"></div>
+    <div class="st-foot"><button class="btn" id="stMaskAdd">添加规则</button><button class="btn" id="stMaskClear">清除</button></div>
+    <p class="st-note">被盖住的组只是从编译产物里摘掉；原始几何仍保存在工作台数据里，清除即可还原。</p>
+  </div>
+  <div id="stTab2d" class="st-tab" style="display:none">
+    <div class="st-sub">PNG dataURL <input id="stMask2d" type="text" spellcheck="false"></div>
+    <div class="st-foot"><button class="btn ok" id="stMask2dApply">应用</button></div>
+    <p class="st-note">用图片的 alpha 通道裁切预览画面，做眼睛高光、分镜遮挡这类 2D 效果。</p>
+  </div>
+</div>
+
+<div id="stExprPanel" class="st-panel" style="display:none">
+  <div class="st-head"><span>表情预设</span></div>
+  <div class="st-grid">
+    <label>起帧 <input id="stBlinkStart" type="number" value="0" step="1"></label>
+    <label>次数 <input id="stBlinkCount" type="number" value="2" min="1" max="20" step="1"></label>
+    <label>间隔 tick <input id="stBlinkGap" type="number" value="30" step="1"></label>
+    <label>闭眼强度 <input id="stBlinkAmt" type="number" value="0.95" min="0" max="1" step="0.05"></label>
+  </div>
+  <div class="st-foot"><button class="btn ok" id="stBlink">生成眨眼关键帧</button></div>
+  <p class="st-note">写入当前角色的 blink 属性轨；不改动原模型眼睛，关掉轨道就恢复原样。</p>
+</div>
+
+<!-- 模块面板：模块自描述自己的可调参数，玩家在右侧「角色属性」里用鼠标调整。 -->
+<div id="mdPanel" class="st-panel" style="display:none">
+  <div class="st-head"><span>模块 · 可调参数</span><button class="btn" id="mdClose" title="收起">×</button></div>
+  <div class="st-sub">模块 <select id="mdList"></select></div>
+  <div class="st-grid">
+    <label>名称 <input id="mdName" type="text" spellcheck="false"></label>
+    <label>目标角色 <select id="mdActor"></select></label>
+  </div>
+  <div class="st-head2">参数声明 <button class="btn" id="mdAddValue">+ 参数</button></div>
+  <div id="mdValues" class="st-tree"></div>
+  <div class="st-foot">
+    <button class="btn" id="mdNew">新建</button>
+    <button class="btn" id="mdDelete">删除</button>
+    <button class="btn ok" id="mdSave">保存</button>
+    <button class="btn" id="mdAttach" title="挂到选中角色">挂载</button>
+    <button class="btn" id="mdDetach" title="从选中角色卸载">卸载</button>
+  </div>
+  <p class="st-note">模块声明的参数会自动出现在右侧「角色属性」面板；鼠标改过的值写进角色配置，模块脚本用 bbs.getModuleValue 读取。</p>
 </div>
 
 <script src="mp4-muxer.js"></script>

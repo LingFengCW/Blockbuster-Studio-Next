@@ -1,7 +1,8 @@
 # NOTICE — 许可证与署名（Licensing & Attribution）
 
-本项目 **BBS‑NEXT（泠瀑）** 是 [McHorse 的 BBS mod](https://github.com/mchorse/bbs-mod)（MIT）的派生（fork）作品，
-由 [LingFengCW（泠沨）](https://github.com/LingFengCW) 维护并移植至 Minecraft 26.2（Fabric）。
+本项目 **Rimeflow（泠瀑）** 最初派生（fork）自 [McHorse 的 BBS mod](https://github.com/mchorse/bbs-mod)（MIT），
+现由 [LingFengCW（泠沨）](https://github.com/LingFengCW) 独立维护与重写，目标平台为 Minecraft 26.2（Fabric）。
+本项目不是上游的官方版本，也不与其保持版本同步；完整关系说明见 [`README.md`](README.md) 的「与 BBS 的关系」章节。
 
 ## 许可证按作者归属（per‑author）
 
@@ -28,7 +29,7 @@
 
 ## 原作署名
 
-原作 BBS mod 版权归属 **McHorse**。分发时须在文档显著位置（软件关于页 / README / 更新日志）标注原作者与上游仓库。
+原作 BBS mod 版权归属 **McHorse**。分发时须在文档显著位置（软件关于页 / README / 更新日志）标注原作者与上游仓库。该署名是对历史来源的法定标注，不代表本项目仍隶属于上游或受其发布约束。
 
 ## 商业化限制（PNC 第 4、5 条，仅约束本项目 LingFeng 专有部分）
 
@@ -44,6 +45,5 @@
 
 ## PNC 比率计算逻辑（PNC 第 5‑A 条）
 
-为履行 PNC 第 5‑A 条“保留比率计算逻辑源代码”的要求，本仓库在
-[`tools/pnc_ratio.py`](tools/pnc_ratio.py) 中保留了第 5 节定义的基础计算逻辑（可在其之上扩展，但不得删改基础逻辑）。
-发生许可争议时，可运行该工具输出聚合比例作为判定参考。
+PNC 第 5‑A 条要求保留比率计算逻辑。该逻辑的定义见 [`LICENSE.zh-CN`](LICENSE.zh-CN) 第 5‑A 条；
+本仓库不随包分发独立计算脚本，发生许可争议时按许可正文条款判定。

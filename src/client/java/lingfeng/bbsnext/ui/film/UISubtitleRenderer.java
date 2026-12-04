@@ -1,12 +1,8 @@
 package lingfeng.bbsnext.ui.film;
 
-import com.mojang.blaze3d.opengl.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-// [MC26.2] 
 import lingfeng.bbsnext.BBSModClient;
 import lingfeng.bbsnext.camera.clips.misc.Subtitle;
 import lingfeng.bbsnext.client.BBSShaders;
-import lingfeng.bbsnext.graphics.Framebuffer;
 import lingfeng.bbsnext.graphics.texture.Texture;
 import lingfeng.bbsnext.resources.Link;
 import lingfeng.bbsnext.ui.framework.elements.utils.Batcher2D;
@@ -16,12 +12,9 @@ import lingfeng.bbsnext.utils.StringUtils;
 import lingfeng.bbsnext.utils.colors.Colors;
 import lingfeng.bbsnext.utils.pose.Transform;
 import net.minecraft.client.Minecraft;
-// [MC26.2] import net.minecraft.client.renderer.GlUniform;
 import lingfeng.bbsnext.client.ShaderProgram;
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix4f;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL30;
 
 import java.util.Arrays;
 import java.util.List;
@@ -29,18 +22,21 @@ import java.util.function.Supplier;
 
 public class UISubtitleRenderer
 {
-    private static Framebuffer getTextFramebuffer()
+    /**
+     * 字幕纹理：旧版通过离屏 framebuffer 中转，但 MC26.2 下 framebuffer 的
+     * bind/clear 已是空操作，真正用到的只有纹理本体。这里直接用纹理，
+     * 不再保留 framebuffer / framebuffer manager 这两个中间层。
+     */
+    private static Texture getSubtitleTexture()
     {
-        return BBSModClient.getFramebuffers().getFramebuffer(Link.bbs("camera_subtitles"), (f) ->
+        Texture texture = BBSModClient.getTextures().getTexture(Link.bbs("camera_subtitles"));
+
+        if (texture == null)
         {
-            Texture texture = BBSModClient.getTextures().createTexture(Link.bbs("test"));
+            texture = BBSModClient.getTextures().createTexture(Link.bbs("camera_subtitles"));
+        }
 
-
-            f.deleteTextures();
-            f.attach(texture, GL30.GL_COLOR_ATTACHMENT0);
-
-            f.unbind();
-        });
+        return texture;
     }
 
     public static void renderSubtitles(PoseStack stack, Batcher2D batcher, List<Subtitle> subtitles)
@@ -64,8 +60,7 @@ public class UISubtitleRenderer
         width /= 2;
         height /= 2;
 
-        Framebuffer framebuffer = getTextFramebuffer();
-        Texture texture = framebuffer.getMainTexture();
+        Texture texture = getSubtitleTexture();
         Matrix4f ortho = new Matrix4f().ortho(0, width, height, 0, -100, 100);
         FontRenderer font = Batcher2D.getDefaultTextRenderer();
 
@@ -98,8 +93,7 @@ public class UISubtitleRenderer
             int fw = (int) ((w + 10) * scale);
             int fh = (int) ((h + 10) * scale);
 
-            framebuffer.resize(fw, fh);
-            framebuffer.applyClear();
+            texture.setSize(fw, fh);
 
             int yy = 5;
 

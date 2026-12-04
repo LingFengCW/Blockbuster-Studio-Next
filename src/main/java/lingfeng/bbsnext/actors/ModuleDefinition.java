@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import lingfeng.bbsnext.data.FormatHeader;
 import lingfeng.bbsnext.ids.AbsoluteId;
 
 import java.io.ByteArrayOutputStream;
@@ -12,6 +13,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
@@ -64,11 +66,17 @@ public class ModuleDefinition
     {
         public String key = "";
         public String label = "";
-        public String type = "float"; // float | int | color | bool | vec3 | enum
+        public String type = "float"; // float | int | color | bool | string | vec3 | enum
         public JsonElement def = null;
         public boolean keyframeable = false;
         public double min = 0;
         public double max = 1;
+        /** 检视面板分组名（同一 group 的参数收在一起）。 */
+        public String group = "";
+        /** 面板上的一行说明，告诉玩家这个参数控制什么。 */
+        public String description = "";
+        /** enum 类型的选项列表：字符串或 {value,label} 对象。 */
+        public final List<JsonElement> options = new ArrayList<>();
     }
 
     /** 保证持有一个绝对 ID：为空时按 module 类型生成（声明模块时调用）。 */
@@ -114,6 +122,14 @@ public class ModuleDefinition
             vo.addProperty("keyframeable", v.keyframeable);
             vo.addProperty("min", v.min);
             vo.addProperty("max", v.max);
+            if (v.group != null && !v.group.isEmpty()) vo.addProperty("group", v.group);
+            if (v.description != null && !v.description.isEmpty()) vo.addProperty("description", v.description);
+            if (!v.options.isEmpty())
+            {
+                JsonArray opts = new JsonArray();
+                for (JsonElement o : v.options) opts.add(o);
+                vo.add("options", opts);
+            }
             vals.add(vo);
         }
         root.add("values", vals);
@@ -124,6 +140,8 @@ public class ModuleDefinition
 
     public static ModuleDefinition fromJson(JsonObject root)
     {
+        FormatHeader.validate(root, FORMAT, VERSION);
+
         ModuleDefinition def = new ModuleDefinition();
         def.id = string(root, "id", "");
         def.name = string(root, "name", "");
@@ -161,6 +179,12 @@ public class ModuleDefinition
                 v.keyframeable = vo.has("keyframeable") && vo.get("keyframeable").getAsBoolean();
                 v.min = vo.has("min") ? vo.get("min").getAsDouble() : 0;
                 v.max = vo.has("max") ? vo.get("max").getAsDouble() : 1;
+                v.group = string(vo, "group", "");
+                v.description = string(vo, "description", "");
+                if (vo.has("options") && vo.get("options").isJsonArray())
+                {
+                    for (JsonElement o : vo.getAsJsonArray("options")) v.options.add(o);
+                }
                 def.values.add(v);
             }
         }
@@ -193,14 +217,41 @@ public class ModuleDefinition
             if (entry == null) throw new IOException("module.json 缺失: " + file.getName());
             try (java.io.InputStream in = zf.getInputStream(entry))
             {
-                ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-                JsonObject root = JsonParser.parseString(new String(bos.toByteArray(), StandardCharsets.UTF_8)).getAsJsonObject();
+                JsonObject root = JsonParser.parseString(new String(readAll(in), StandardCharsets.UTF_8)).getAsJsonObject();
                 return fromJson(root);
             }
         }
+    }
+
+    /**
+     * 统一读取入口：优先按 zip 读；历史版本曾把 .bsm 直接写成纯 JSON，
+     * 这类文件用 zip 打不开，回退按纯 JSON 读以 salvaging 存量（保存时会被重写成正确 zip）。
+     */
+    public static ModuleDefinition read(File file) throws IOException
+    {
+        try
+        {
+            return readFromZip(file);
+        }
+        catch (IOException zipError)
+        {
+            JsonObject root = JsonParser.parseString(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8)).getAsJsonObject();
+            return fromJson(root);
+        }
+    }
+
+    private static byte[] readAll(java.io.InputStream in) throws IOException
+    {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+
+        while ((n = in.read(buf)) > 0)
+        {
+            bos.write(buf, 0, n);
+        }
+
+        return bos.toByteArray();
     }
 
     private static String string(JsonObject root, String key, String fallback)

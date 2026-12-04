@@ -1,6 +1,5 @@
 package lingfeng.bbsnext.mixin.client;
 
-import lingfeng.bbsnext.client.BBSRendering;
 import com.mojang.blaze3d.platform.Window;
 import lingfeng.bbsnext.mcef.EditorBridge;
 import org.lwjgl.glfw.GLFW;
@@ -9,7 +8,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Window.class)
 public class WindowMixin
@@ -33,23 +31,5 @@ public class WindowMixin
     {
         GLFW.glfwSetWindowTitle(this.handle, EditorBridge.getWindowTitle());
         ci.cancel();
-    }
-
-    @Inject(method = "getWidth", at = @At("HEAD"), cancellable = true)
-    public void onGetWidth(CallbackInfoReturnable<Integer> info)
-    {
-        if (BBSRendering.canReplaceFramebuffer())
-        {
-            info.setReturnValue(BBSRendering.getVideoWidth());
-        }
-    }
-
-    @Inject(method = "getHeight", at = @At("HEAD"), cancellable = true)
-    public void onGetHeight(CallbackInfoReturnable<Integer> info)
-    {
-        if (BBSRendering.canReplaceFramebuffer())
-        {
-            info.setReturnValue(BBSRendering.getVideoHeight());
-        }
     }
 }

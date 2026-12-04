@@ -25,15 +25,28 @@
   }
 
   function chrome(p) {
-    var h = mk('div', 'p-head');
-    h.innerHTML = '<span class="p-title">' + p.title + '</span>';
+    /* 面板自带标题栏（建模 .st-head / 动作编辑器 .ae-dock-head）时不再叠一条 p-head，
+       否则同一面板顶部会出现两条标题栏 —— 用户看到的"UI 重叠"就是这里。
+       改成把四个停靠按钮塞进现有标题栏右侧，标题文字沿用面板自己的。 */
+    var own = q('.st-head, .ae-dock-head', p.el);
+    var h;
+    if (own) {
+      h = own;
+      h.classList.add('p-head-inline');
+      var spacer = mk('span', 'p-title', '');
+      spacer.style.flex = '1';
+      h.appendChild(spacer);
+    } else {
+      h = mk('div', 'p-head');
+      h.innerHTML = '<span class="p-title">' + p.title + '</span>';
+      p.el.insertBefore(h, p.el.firstChild);
+    }
     function btn(txt, tip, fn) { var b = mk('button', '', txt); b.title = tip; b.onclick = function (ev) { ev.stopPropagation(); fn(); }; h.appendChild(b); return b; }
     p.bL = btn('⇤', '停靠为左侧栏', function () { p.place = 'left'; apply(p); syncSplitters(); save(); });
     p.bR = btn('⇥', '停靠为右侧栏', function () { p.place = 'right'; apply(p); syncSplitters(); save(); });
     p.bF = btn('❐', '浮窗', function () { p.place = 'float'; apply(p); syncSplitters(); save(); });
     p.bH = btn('⌂', '还原默认位置', function () { p.place = 'home'; apply(p); syncSplitters(); save(); });
     p.header = h;
-    p.el.insertBefore(h, p.el.firstChild);
   }
 
   function floatWin(p) {
@@ -282,6 +295,30 @@
       return p;
     }
   };
+  /* 社区下载闭环：把字节交给 Java 落库（storeImport action）。
+     Java 写盘 + reload 资源库后用 __bbsStoreImportResult 回报，这里弹 toast 并刷新素材箱。 */
+  window.__bbsStoreImport = function (bytes, fileName, type) {
+    var arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    var bin = '';
+    var CH = 8192;
+    for (var i = 0; i < arr.length; i += CH) {
+      bin += String.fromCharCode.apply(null, arr.subarray(i, i + CH));
+    }
+    if (typeof send !== 'function') { toast('导入桥不可用（send 未定义）'); return false; }
+    send('storeImport', { data: btoa(bin), fileName: fileName || '', type: type || '' });
+    toast('已提交「' + (fileName || '资源') + '」给编辑器导入');
+    return true;
+  };
+  window.__bbsStoreImportResult = function (r) {
+    if (!r) return;
+    if (r.ok) {
+      toast('已导入「' + (r.name || '资源') + '」到素材库');
+      try { if (typeof renderAll === 'function') renderAll(); } catch (e) {}
+    } else {
+      toast('导入失败：' + (r.error || '未知错误'));
+    }
+  };
+
   /* F12 = CEF DevTools（Java 侧反射探测 getDevTools，不可用则静默） */
   document.addEventListener('keydown', function (e) {
     if (e.key === 'F12') { e.preventDefault(); send('__devtools'); }

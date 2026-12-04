@@ -239,6 +239,32 @@ public class PluginAPI
         }
     }
 
+    /**
+     * 读角色上某个模块的可调值（玩家在检视面板用鼠标调整后写进 config.module.&lt;id&gt;.&lt;key&gt;）。
+     * 模块脚本里用它拿到面板参数：{@code bbs.getModuleValue(actorId, moduleId, "speed")}。
+     * actorId 传空串时取当前编辑角色（若有）。
+     */
+    public Object getModuleValue(String actorId, String moduleId, String key)
+    {
+        lingfeng.bbsnext.actors.ActorDefinition def = lingfeng.bbsnext.actors.ActorLibrary.find(actorId);
+
+        if (def == null || def.config == null || moduleId == null || key == null)
+        {
+            return null;
+        }
+
+        lingfeng.bbsnext.data.types.BaseType v = def.config.getMap("module").getMap(moduleId).get(key);
+
+        if (v == null)
+        {
+            return null;
+        }
+
+        if (v.isNumeric()) return v.asNumeric();
+        if (v.isString()) return v.asString();
+        return GSON.toJson(lingfeng.bbsnext.data.JsonStorage.toJson(v));
+    }
+
     /** Read a previously stored config value (or null). */
     public Object getConfig(String key)
     {
@@ -439,31 +465,9 @@ public class PluginAPI
             ModuleRegistry.save(def);
 
             /* 模块的自定义值自动进属性注册表（带 module 命名空间标），检视面板据此渲染、
-             * setActorProp 据此知道值该写回 module.<id>.<key>。模块与注册表共用一份元数据，
-             * 不重复维护（规范 §1.4 不搞三分天下）。 */
-            for (ModuleDefinition.ModuleValue v : def.values)
-            {
-                if (v.key == null || v.key.isEmpty())
-                {
-                    continue;
-                }
-
-                JsonObject p = new JsonObject();
-                p.addProperty("key", v.key);
-                p.addProperty("label", v.label == null || v.label.isEmpty() ? v.key : v.label);
-                p.addProperty("type", v.type == null ? "float" : v.type);
-                p.addProperty("module", def.id);
-                p.addProperty("keyframeable", v.keyframeable);
-                p.addProperty("min", v.min);
-                p.addProperty("max", v.max);
-
-                if (v.def != null)
-                {
-                    p.add("default", v.def);
-                }
-
-                PropertyRegistry.register(p);
-            }
+             * setActorProp 据此知道值该写回 module.<id>.<key>。统一走 ModuleRegistry.registerSpecs()
+             * 与磁盘 .bsm 加载共用一份映射，不重复维护（规范 §1.4 不搞三分天下）。 */
+            ModuleRegistry.registerSpecs();
 
             if (propertyPushHandler != null)
             {

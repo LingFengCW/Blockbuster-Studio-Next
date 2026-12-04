@@ -1,4 +1,4 @@
-/* glr3.js —— BBS-N 预览渲染后端（three.js 专业 MC web 渲染管线）
+/* glr3.js —— Rimeflow 预览渲染后端（three.js 专业 MC web 渲染管线）
  *
  * 设计：对齐 MineRender / minecraft-renderer 的 three.js 后端架构，替换原 editor.js 里的
  * 手写裸 WebGL。Java 侧推送的「烘焙 quad」（position/normal/uv + 逐 entry 渲染层/染色/透明）
@@ -7,7 +7,7 @@
  * 保留的 MC 渲染语义（与 26.2 原版一致，非自创假光照）：
  *   · 固定双方向面光照（顶面 1.0 / 底面 0.5 / 侧面 |nx|*0.6+|nz|*0.8）
  *   · ChunkSectionLayer 分层：SOLID/CUTOUT 不透明先画，TRANSLUCENT 透明最后画、按相机距离由远到近排序
- *   · 天球太阳几何 + skyDarken + 快云漂移、接触阴影、后期（暗角/色调/泛光）
+ *   · 天球太阳几何 + skyDarken + 快云漂移、接触阴影、后期（色调/泛光；无暗角）
  *
  * 对外暴露 window.GLR3：init / resize / buildMesh / uploadTex / setList / setModels /
  * setWorld / addWorldEntry / setBlocks / setCloud / frame / stepParticles / drawParticles。
@@ -24,7 +24,7 @@
   var ringMesh = null;                 /* 选中角色脚下高亮环 */
   var shadowMesh = null, SHADOW_MAX = 8192;   /* 接触阴影（InstancedMesh） */
   var pvMesh = null, PV_MAX = 4096;           /* 粒子（InstancedMesh billboard） */
-  var buckets = { models: [], world: [], blocks: [], extra: [] };
+  var buckets = { models: [], world: [], blocks: [], extra: [], meshes: [] };
   var clock = 0, lastT = 0;
   var ready = false;
 
@@ -72,7 +72,12 @@
     ' float blk=floor(vLight/16.0);' +
     ' float sky=vLight-blk*16.0;' +
     ' float lum=max(pow(0.8,15.0-clamp(blk,0.0,15.0)),pow(0.8,15.0-clamp(sky,0.0,15.0)));' +
-    ' vec3 col=base*mix(dir*lum*uLevel*uLight,vec3(1.0),uUnlit);' +
+    /* 原版没有真正的方向光，但烘焙的程序光照在相邻面上会有轻微明暗差。
+       这里用两条烘焙方向 uL0/uL1 做半球近似，幅度很小（±8%），只消除"死平"；
+       不改 pow(0.8,15-level) 曲线，不改固定面明暗 dir，避免偏离 MC 观感。 */
+    ' float hemi=0.5+0.5*max(dot(N,normalize(uL0)),dot(N,normalize(uL1)));' +
+    ' float shade=dir*lum*(0.92+0.16*hemi);' +
+    ' vec3 col=base*mix(shade*uLevel*uLight,vec3(1.0),uUnlit);' +
     ' col=mix(col,uTintC,uTintMix);' +
     ' float dist=length(vWorld-uCamPos);' +
     ' float fogEnd=clamp(1.0/max(0.0001,uFogDens),20.0,400.0);' +
@@ -116,7 +121,9 @@
     'void main(){' +
     ' vec3 c=texture2D(uSrc,vUV).rgb;' +
     ' if(uBloom>0.5){vec3 b=vec3(0.0);float w=0.0;for(int i=-2;i<=2;i++){for(int j=-2;j<=2;j++){vec3 s=texture2D(uSrc,vUV+vec2(float(i),float(j))*uTexel*2.0).rgb;b+=max(s-0.6,0.0);w+=1.0;}}c+=(b/w)*0.55;}' +
-    ' if(uTone>0.5){c=(c-0.5)*1.06+0.5;float g=dot(c,vec3(0.299,0.587,0.114));c=mix(vec3(g),c,1.06);}' +
+    /* Reinhard 软肩：亮部不过曝、暗部不糊。只压 >1 的高光，中间调保持不变，
+       避免把 MC 的像素色整体洗白（用户明确不要暗角/不要乱调色）。 */
+    ' if(uTone>0.5){c=c/(1.0+max(c,vec3(0.0))*0.12);c=pow(c,vec3(0.97));}' +
     ' gl_FragColor=vec4(clamp(c,0.0,1.0),1.0);}';
 
   var SHADOW_VS =
@@ -141,10 +148,95 @@
     'else{float d=length(vUV-0.5)*2.0;c.a*=smoothstep(1.0,0.2,d);}' +
     ' if(c.a<0.01)discard;gl_FragColor=c;}';
 
+  /* ---- GLSL 注入（BBS.setGlsl）消费端 ----
+     editor.js 的 BBS.setGlsl() 只写 GLR._glsl.{skyFS,sceneFS,postFS} 与 _glslDirty，
+     旧裸 GL 渲染器下线后没人读这两个字段 —— 注入是死接口，模组写光影 shader 不会生效。
+     这里让 three.js 后端真正消费：新建材质时取注入值，dirty 时重编译已有材质。
+     传 null 或空串复位为基线 FS。 */
+  function fsOf(name, fallback) {
+    var g = GLR && GLR._glsl;
+    return (g && typeof g[name] === 'string' && g[name].length) ? g[name] : fallback;
+  }
+
+  function applyGlsl() {
+    if (!GLR || !GLR._glslDirty) return;
+    GLR._glslDirty = false;
+
+    var sceneFs = fsOf('sceneFS', SCENE_FS);
+    Object.keys(buckets).forEach(function (k) {
+      (buckets[k] || []).forEach(function (e) {
+        if (!e || !e._mat) return;
+        e._mat.fragmentShader = sceneFs;
+        e._mat.needsUpdate = true;
+      });
+    });
+    if (cloudMat) { cloudMat.fragmentShader = sceneFs; cloudMat.needsUpdate = true; }
+
+    if (skyMesh && skyMesh.material) {
+      skyMesh.material.fragmentShader = fsOf('skyFS', SKY_FS);
+      skyMesh.material.needsUpdate = true;
+    }
+    if (postScene && postScene.children.length && postScene.children[0].material) {
+      var pm = postScene.children[0].material;
+      pm.fragmentShader = fsOf('postFS', POST_FS);
+      pm.needsUpdate = true;
+    }
+  }
+
+  /* ===== BBS.addMesh 即时网格 =====
+     editor.js 的 BBS.addMesh() 把 {quads, texture, transform} 塞进 _meshes，
+     但从没交给渲染器 —— 接口是死的。这里做增量同步：数组内容变化才重建 mesh，
+     否则只更新 4x4 变换矩阵与逐帧 uniforms。 */
+  function syncMeshes(list, projEls, viewEls, eye, light, env) {
+    list = list || [];
+    var changed = buckets.meshes.length !== list.length;
+    if (!changed) {
+      for (var c = 0; c < list.length; c++) {
+        if (buckets.meshes[c] !== list[c]) { changed = true; break; }
+      }
+    }
+    if (changed) {
+      clearBucket('meshes');
+      for (var k = 0; k < list.length; k++) {
+        var src = list[k];
+        if (!src) continue;
+        buildMesh(src);
+        uploadTex(src);
+        buckets.meshes.push(src);
+      }
+    }
+    for (var i = 0; i < buckets.meshes.length; i++) {
+      var entry = buckets.meshes[i], mesh = entry && entry._mesh;
+      if (!mesh) continue;
+      /* matrixAutoUpdate=false：updateMatrix() 会用 position/scale 覆盖矩阵；
+         updateMatrixWorld() 在 autoUpdate=false 时不会调 updateMatrix，直接写 matrix 才保住插件变换。 */
+      mesh.matrixAutoUpdate = false;
+      if (entry.transform && entry.transform.length >= 16) mesh.matrix.fromArray(entry.transform);
+      mesh.matrixWorldNeedsUpdate = true;
+      mesh.updateMatrixWorld(true);
+      var u = entry._mat.uniforms;
+      u.uModel.value.copy(mesh.matrixWorld);
+      u.uProj.value.fromArray(projEls);
+      u.uView.value.fromArray(viewEls);
+      u.uCamPos.value.set(eye[0], eye[1], eye[2]);
+      u.uLight.value.set(light[0], light[1], light[2]);
+      u.uFogDens.value = (env.fog != null ? env.fog : 0.02);
+      var fc = (env.fogColor || [0.6, 0.72, 0.85]);
+      u.uFogColor.value.set(fc[0], fc[1], fc[2]);
+      u.uLevel.value = 1;
+      u.uTintA.value.set(1, 1, 1);
+      u.uAlpha.value = (entry.alpha === undefined ? 1 : entry.alpha);
+      u.uUnlit.value = entry.unlit ? 1 : 0;
+      u.uAlphaTest.value = (entry.alphaTest !== undefined ? entry.alphaTest : (entry._layer === 'translucent' ? 0 : 0.05));
+      if (entry.base) { u.uTintC.value.set(entry.base[0], entry.base[1], entry.base[2]); u.uTintMix.value = 1; }
+      else { u.uTintC.value.set(0, 0, 0); u.uTintMix.value = 0; }
+    }
+  }
+
   /* ---- 工具 ---- */
   function makeSceneMat() {
     return new THREE.RawShaderMaterial({
-      vertexShader: SCENE_VS, fragmentShader: SCENE_FS,
+      vertexShader: SCENE_VS, fragmentShader: fsOf('sceneFS', SCENE_FS),
       uniforms: {
         uProj: { value: new THREE.Matrix4() }, uView: { value: new THREE.Matrix4() }, uModel: { value: new THREE.Matrix4() },
         uTex: { value: null }, uHasTex: { value: 0 },
@@ -284,7 +376,7 @@
         var g = new THREE.PlaneGeometry(1, 1);
         g.rotateX(-Math.PI / 2);
         cloudMat = new THREE.RawShaderMaterial({
-          vertexShader: SCENE_VS, fragmentShader: SCENE_FS,
+          vertexShader: SCENE_VS, fragmentShader: fsOf('sceneFS', SCENE_FS),
           uniforms: makeSceneMat().uniforms, transparent: false, depthTest: true, depthWrite: true
         });
         /* 🔴 云是 PlaneGeometry（indexed），**没有** aLight/aCol 这两个 attribute。
@@ -359,17 +451,23 @@
       return [parseInt(h.substr(0, 2), 16) / 255, parseInt(h.substr(2, 2), 16) / 255, parseInt(h.substr(4, 2), 16) / 255];
     }
     for (i = 0; i < em.length; i++) {
-      var e = em[i].eff;
+      var emi = em[i], e = emi.eff;
+      /* 绑定角色：每帧按该角色当前变换重算发射点，角色移动/播放动画时特效跟着走。 */
+      if (emi.ri !== undefined && emi.ri >= 0) {
+        var src = GLR && ((GLR._transforms && GLR._transforms[emi.ri]) || (GLR.models && GLR.models[emi.ri]));
+        if (src && src.px !== undefined) { emi.x = src.px; emi.y = src.py + 1.0; emi.z = src.pz; }
+      }
       var perSec = (e.count || 10) * (e.kind === 'potion' ? 0.6 : 4);
-      em[i].accum += dt * perSec;
-      while (em[i].accum >= 1) {
-        em[i].accum -= 1;
+      emi.accum += dt * perSec;
+      while (emi.accum >= 1) {
+        emi.accum -= 1;
         var sp = e.speed || 0.02, sp2 = e.spread || 0.35, col = hexRgb(e.color);
         out.push({
-          x: em[i].x + rand(-sp2, sp2), y: em[i].y + rand(-sp2 * 0.4, sp2 * 0.8), z: em[i].z + rand(-sp2, sp2),
+          x: emi.x + rand(-sp2, sp2), y: emi.y + rand(-sp2 * 0.4, sp2 * 0.8), z: emi.z + rand(-sp2, sp2),
           vx: rand(-sp, sp), vy: rand(-sp, sp) + 0.01, vz: rand(-sp, sp),
           life: 0, max: Math.max(2, (e.life || 20) / 20), size: (e.size || 0.12) * rand(0.7, 1.3),
-          g: (e.gravity || 0), col: col, tex: e.textureName ? (e.textureName.split(',')[0] || '').trim() : ''
+          g: (e.gravity || 0), col: col, tex: e.textureName ? (e.textureName.split(',')[0] || '').trim() : '',
+          ri: (emi.ri === undefined ? -1 : emi.ri)
         });
         if (out.length > 4000) out.shift();
       }
@@ -484,7 +582,7 @@
       /* 天空：全屏四边形（renderOrder 最前、不写深度），原版天球梯度 + 太阳 + 快云 */
       var skyG = new THREE.PlaneGeometry(2, 2);
       var skyMat = new THREE.RawShaderMaterial({
-        vertexShader: SKY_VS, fragmentShader: SKY_FS,
+        vertexShader: SKY_VS, fragmentShader: fsOf('skyFS', SKY_FS),
         uniforms: {
           uFwd: { value: new THREE.Vector3(0, 0, 1) }, uRight: { value: new THREE.Vector3(1, 0, 0) },
           uUp: { value: new THREE.Vector3(0, 1, 0) }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
@@ -504,7 +602,7 @@
       postCam = new THREE.Camera();
       var postG = new THREE.PlaneGeometry(2, 2);
       var postMat = new THREE.RawShaderMaterial({
-        vertexShader: POST_VS, fragmentShader: POST_FS,
+        vertexShader: POST_VS, fragmentShader: fsOf('postFS', POST_FS),
         uniforms: { uSrc: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) }, uTone: { value: 1 }, uBloom: { value: 0 } },
         depthTest: false, depthWrite: false
       });
@@ -553,6 +651,7 @@
   /* ===== 每帧 ===== */
   function frame(state) {
     if (!ready || !renderer) return;
+    applyGlsl();
     state = state || {};
     var e = state.env || (GLR && GLR.env) || {};
     var cv = renderer.domElement;
@@ -625,7 +724,16 @@
           ms = (e.creatureScale != null ? e.creatureScale : 1); ry = (e.creatureRot != null ? e.creatureRot * Math.PI / 180 : 0);
         }
         m._mesh.position.set(px, py, pz);
-        m._mesh.scale.set(ms * sc, ms * sc, ms * sc);
+        /* 角色属性轨：blink 沿 Y 压扁（不改动原模型眼睛），scale 逐轴缩放，opacity 走 alpha。 */
+        var props = (b === 0 && m.props) ? m.props : null;
+        var sy = 1, sx = 1, sz = 1;
+        if (props) {
+          if (props.blink !== undefined && props.blink !== null) sy *= Math.max(0.02, 1 - Math.max(0, Math.min(1, props.blink)));
+          if (Array.isArray(props.scale) && props.scale.length >= 3) {
+            sx = props.scale[0] || 1; sy *= props.scale[1] || 1; sz = props.scale[2] || 1;
+          }
+        }
+        m._mesh.scale.set(ms * sc * sx, ms * sc * sy, ms * sc * sz);
         m._mesh.rotation.set(rp, ry, 0);
         m._mesh.updateMatrix();
         m._mesh.updateMatrixWorld(true);
@@ -639,7 +747,9 @@
         u.uFogColor.value.set((e.fogColor || [0.6, 0.72, 0.85])[0], (e.fogColor || [0.6, 0.72, 0.85])[1], (e.fogColor || [0.6, 0.72, 0.85])[2]);
         u.uLevel.value = (m.light === undefined || m.light === null) ? 1 : m.light;
         u.uTintA.value.set(m.tint ? m.tint[0] : 1, m.tint ? m.tint[1] : 1, m.tint ? m.tint[2] : 1);
-        u.uAlpha.value = (m.alpha === undefined || m.alpha === null) ? 1 : m.alpha;
+        u.uAlpha.value = (props && props.opacity !== undefined && props.opacity !== null)
+          ? Math.max(0, Math.min(1, props.opacity))
+          : ((m.alpha === undefined || m.alpha === null) ? 1 : m.alpha);
         u.uUnlit.value = m.unlit ? 1 : 0;
         u.uAlphaTest.value = (m.alphaTest !== undefined) ? m.alphaTest : (m._layer === 'cutout' ? 0.1 : (m._layer === 'translucent' ? 0.0 : 0.05));
         if (m._tex3) { u.uTintC.value.set(0, 0, 0); u.uTintMix.value = 0; }
@@ -692,6 +802,10 @@
     if (BBS && BBS.particles && BBS.particles.length) drawParticles(projEls, viewEls, right, up);
     else if (pvMesh) pvMesh.count = 0;
 
+    /* 插件即时网格（BBS.addMesh） */
+    if (state.meshes && state.meshes.length) syncMeshes(state.meshes, projEls, viewEls, eye, light, e);
+    else if (buckets.meshes.length) clearBucket('meshes');
+
     /* ---- 渲染：天空+场景 → rt，后期 → 屏幕 ---- */
     renderer.setRenderTarget(rt);
     renderer.setClearColor(0x88aacc, 1);
@@ -702,6 +816,100 @@
     pm.uniforms.uTone.value = e.tone ? 1 : 0;
     pm.uniforms.uBloom.value = e.bloom ? 1 : 0;
     renderer.render(postScene, postCam);
+  }
+
+  /* ---- 静态几何导出（OBJ） ----
+     导出的是「当前帧的世界坐标快照」：角色/世界/方块/生物的烘焙 quad 已经过
+     frame() 写入 mesh.matrixWorld，这里逐顶点应用该矩阵，所以拖动后的姿态会
+     被如实导出。不含骨骼绑定、关键帧动画和贴图数据 —— 这是快照，不是工程。 */
+  function f6(x)
+  {
+    var v = Math.round((x || 0) * 1000000) / 1000000;
+    return Object.is(v, -0) ? '0' : String(v);
+  }
+
+  function exportObj(meta)
+  {
+    if (!ready || !THREE) return '';
+    meta = meta || {};
+    var name = String(meta.name || 'bbs_model').replace(/[^A-Za-z0-9_\-]/g, '_');
+    var lines = [
+      '# Rimeflow (LingPu) static mesh snapshot',
+      '# tick=' + (meta.cursor || 0) + ' buckets=models,world,blocks,extra',
+      'mtllib ' + name + '.mtl'
+    ];
+    var groups = [
+      ['models', buckets.models], ['world', buckets.world],
+      ['blocks', buckets.blocks], ['extra', buckets.extra]
+    ];
+    var v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
+    var vOff = 0, any = false, emitted = {};
+
+    for (var gi = 0; gi < groups.length; gi++)
+    {
+      var bucket = groups[gi][0], list = groups[gi][1];
+      var matName = 'bbs_' + bucket;
+
+      for (var ei = 0; ei < list.length; ei++)
+      {
+        var entry = list[ei], mesh = entry && entry._mesh;
+        if (!mesh || !mesh.geometry) continue;
+        var g = mesh.geometry, pa = g.getAttribute('position');
+        var ua = g.getAttribute('uv'), na = g.getAttribute('normal');
+        if (!pa || !pa.count) continue;
+
+        mesh.updateMatrixWorld(true);
+        nm.getNormalMatrix(mesh.matrixWorld);
+        if (!emitted[matName]) { emitted[matName] = true; lines.push('usemtl ' + matName); }
+        lines.push('g ' + bucket + '_' + ei);
+
+        var base = vOff;
+        for (var i = 0; i < pa.count; i++)
+        {
+          v.fromBufferAttribute(pa, i).applyMatrix4(mesh.matrixWorld);
+          lines.push('v ' + f6(v.x) + ' ' + f6(v.y) + ' ' + f6(v.z));
+          if (ua) lines.push('vt ' + f6(ua.getX(i)) + ' ' + f6(1 - ua.getY(i)));
+          if (na)
+          {
+            n.fromBufferAttribute(na, i).applyMatrix3(nm).normalize();
+            lines.push('vn ' + f6(n.x) + ' ' + f6(n.y) + ' ' + f6(n.z));
+          }
+        }
+        for (var t = 0; t + 2 < pa.count; t += 3)
+        {
+          var a = base + t + 1, b = base + t + 2, c = base + t + 3;
+          lines.push('f ' + a + '/' + a + '/' + a + ' ' + b + '/' + b + '/' + b + ' ' + c + '/' + c + '/' + c);
+        }
+        vOff += pa.count;
+        any = true;
+      }
+    }
+    return any ? lines.join('\n') + '\n' : '';
+  }
+
+  /* 每个桶取第一张非空贴图（data URL）。同一桶 entry 共用一张贴图时足够；
+     混合贴图的世界几何只导出第一张，MTL 会如实标注，不做静默猜测。 */
+  function exportObjTextures()
+  {
+    var out = {};
+    var groups = [
+      ['bbs_models', buckets.models], ['bbs_world', buckets.world],
+      ['bbs_blocks', buckets.blocks], ['bbs_extra', buckets.extra]
+    ];
+    for (var gi = 0; gi < groups.length; gi++)
+    {
+      var list = groups[gi][1];
+      for (var i = 0; i < list.length; i++)
+      {
+        var tex = list[i] && list[i].texture;
+        if (typeof tex === 'string' && tex.indexOf('base64,') > 0)
+        {
+          out[groups[gi][0]] = tex;
+          break;
+        }
+      }
+    }
+    return out;
   }
 
   function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
@@ -717,6 +925,7 @@
     setWorld: function (l) { return setList(l, 'world'); },
     addWorldEntry: addWorldEntry, setBlocks: function (l) { return setList(l, 'blocks'); },
     setCloud: setCloud, frame: frame, stepParticles: stepParticles, drawParticles: drawParticles,
+    exportObj: exportObj, exportObjTextures: exportObjTextures,
     isReady: function () { return ready; },
     getContext: function () { return renderer ? renderer.getContext() : null; },
     setGLR: setGLR
