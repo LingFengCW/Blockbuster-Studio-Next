@@ -29,8 +29,6 @@ import lingfeng.bbsnext.settings.values.numeric.ValueFloat;
 import lingfeng.bbsnext.settings.values.numeric.ValueInt;
 import lingfeng.bbsnext.settings.values.ui.ValueLanguage;
 import lingfeng.bbsnext.ui.dashboard.UIDashboard;
-import lingfeng.bbsnext.ui.supporters.Supporter;
-import lingfeng.bbsnext.ui.supporters.Supporters;
 import lingfeng.bbsnext.ui.utils.Label;
 import lingfeng.bbsnext.ui.utils.UIUtils;
 import lingfeng.bbsnext.ui.dashboard.panels.UIProjectsPanel;
@@ -135,13 +133,6 @@ public class DashboardBridge implements IHtmlBridge
             update.addProperty("staged", info.stagedJar != null && Files.exists(info.stagedJar));
             root.add("update", update);
         }
-
-        /* Supporters: pulled live from the content repo (supporters.json), with
-         * the bundled list as the offline fallback. ensureChecked() only kicks
-         * off a throttled background fetch - this frame renders whatever is
-         * cached right now, and a fresh fetch re-pushes the state when it lands. */
-        lingfeng.bbsnext.update.RemoteSupporters.ensureChecked();
-        root.add("supporters", buildSupporters());
 
         /* The real BBS settings tree plus the shipped languages, so the settings
          * tab can render the actual options (including the language picker)
@@ -608,75 +599,6 @@ public class DashboardBridge implements IHtmlBridge
         {
             BBSMod.LOGGER.error("[Dashboard] could not mark the language key", t);
         }
-    }
-
-    private JsonObject buildSupporters()
-    {
-        /* Live roster first (see RemoteSupporters); the bundled data below is
-         * only the fallback so the page is never empty while offline. */
-        String remote = lingfeng.bbsnext.update.RemoteSupporters.getJson();
-
-        if (remote != null)
-        {
-            try
-            {
-                JsonObject r = com.google.gson.JsonParser.parseString(remote).getAsJsonObject();
-
-                if (r != null && r.size() > 0)
-                {
-                    return r;
-                }
-            }
-            catch (Exception ignored)
-            {
-                /* Malformed payload - keep serving the bundled roster. */
-            }
-        }
-
-        JsonObject groups = new JsonObject();
-
-        Supporters supporters = new Supporters();
-
-        supporters.setup();
-
-        groups.add("developers", toArray(supporters.getDevelopers()));
-        groups.add("cc", toArray(supporters.getCCSupporters()));
-        groups.add("super", toArray(supporters.getSuperSupporters()));
-        groups.add("early", toArray(supporters.getBBSEarlyAccessSupporters()));
-
-        return groups;
-    }
-
-    private JsonArray toArray(List<Supporter> list)
-    {
-        JsonArray arr = new JsonArray();
-
-        for (Supporter s : list)
-        {
-            JsonObject o = new JsonObject();
-
-            o.addProperty("name", s.name);
-            o.addProperty("link", s.link == null ? "" : s.link);
-
-            /* Banner avatars are extracted next to the HTML (bbs_editor/banners/)
-             * by MCEFUI.extractPages; expose the relative URL for <img>. The
-             * legacy panel treats a "..." banner as "no banner" (gradient
-             * placeholder), so skip those too. */
-            if (s.banner != null && !s.banner.path.equals("..."))
-            {
-                String path = s.banner.path;
-                String file = path.substring(path.lastIndexOf('/') + 1);
-
-                if (!file.isEmpty())
-                {
-                    o.addProperty("banner", "banners/" + file);
-                }
-            }
-
-            arr.add(o);
-        }
-
-        return arr;
     }
 
     /* -------- actions -------- */

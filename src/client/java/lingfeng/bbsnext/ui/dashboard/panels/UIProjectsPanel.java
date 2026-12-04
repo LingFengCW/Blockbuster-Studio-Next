@@ -13,7 +13,7 @@ import lingfeng.bbsnext.ui.scenes.UISceneMenu;
 /**
  * Workspace picker, rendered entirely in HTML (dashboard_ui.html) through the
  * shared MCEF browser overlay. The page builds the project cards, the
- * supporters view and the settings view (as in-page tabs) and talks back to
+ * settings view (as in-page tabs) and talks back to
  * {@link DashboardBridge} over the same BBS_ACTION: console channel the editor
  * uses. The native dashboard chrome has been removed entirely (HTML owns the
  * view), so the overlay simply fills the whole panel.

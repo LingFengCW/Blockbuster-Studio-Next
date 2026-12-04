@@ -61,18 +61,6 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
 .proj-card .acts .del:hover{color:var(--c-danger);}
 .proj-new{background:var(--c-bg);border:1px dashed var(--c-success);border-radius:6px;height:96px;display:flex;align-items:center;justify-content:center;color:var(--c-success);cursor:pointer;font-size:13px;gap:6px;}
 .proj-new:hover{background:var(--c-bg-sub);}
-/* 支持者（banner 为横幅图，非头像——与 legacy UISupporterBanner 一致） */
-.sup-group-title{font-size:13px;color:var(--c-amber);letter-spacing:1px;margin:16px 0 10px;}
-.sup-grid{display:flex;flex-wrap:wrap;gap:12px;}
-.sup-card{width:250px;background:var(--c-bg-sub);border:1px solid var(--c-border-2);border-radius:8px;overflow:hidden;cursor:default;}
-.sup-card.link{cursor:pointer;}
-.sup-card.link:hover{border-color:var(--c-accent);}
-.sup-banner{height:88px;background:linear-gradient(135deg,var(--c-bg-sub),var(--c-bg));position:relative;}
-.sup-banner img{width:100%;height:100%;object-fit:cover;display:block;}
-.sup-banner.noban{background:linear-gradient(135deg,var(--c-bg-sub),var(--c-bg));}
-.sup-name{display:flex;align-items:center;gap:8px;padding:10px 12px;font-size:14px;color:var(--c-text);}
-.sup-name a{color:var(--c-accent);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.sup-tag{margin-left:auto;font-size:11px;padding:2px 9px;border-radius:9px;background:var(--c-border-2);color:var(--c-text-2);flex:0 0 auto;}
 /* 设置 */
 .set-row{display:flex;align-items:center;padding:12px 0;border-bottom:1px solid var(--c-border);gap:12px;}
 .set-row .lbl{font-size:13px;}
@@ -157,14 +145,12 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
   </div></div>
   <div class="menu-top-item">视图<div class="menu-dropdown">
     <div class="menu-item" data-a="setTab" data-tab="projects">作品库</div>
-    <div class="menu-item" data-a="setTab" data-tab="supporters">支持者</div>
     <div class="menu-item" data-a="setTab" data-tab="settings">设置</div>
   </div></div>
 </div>
 
 <div class="toolbar-slim">
   <button data-tab="projects"><img class="ico" src="svg/work.svg"> 作品库</button>
-  <button data-tab="supporters"><img class="ico" src="svg/character.svg"> 支持者</button>
   <button data-tab="settings"><img class="ico" src="svg/settings.svg"> 设置</button>
   <span class="sep"></span>
   <span class="hint">泠瀑 · Rimeflow</span>
@@ -175,12 +161,6 @@ body{background:var(--c-bg-app);color:var(--c-text);height:100vh;overflow:hidden
   <div class="view active" id="view-projects">
     <div class="section-title">我的作品</div>
     <div class="proj-grid" id="projGrid"></div>
-  </div>
-
-  <!-- 支持者 -->
-  <div class="view" id="view-supporters">
-    <div class="section-title">感谢以下支持者 ❤</div>
-    <div id="supWrap"></div>
   </div>
 
   <!-- 设置 -->
@@ -302,55 +282,6 @@ function renderProjects(s){
     c.querySelector('.rn').onclick = function(e){ e.stopPropagation(); var n = prompt('重命名为：', p.name); if(n && n.trim()) send('renameProject', { id: p.id, name: n.trim() }); };
     grid.appendChild(c);
   });
-}
-
-/* 渲染支持者：banner 是横幅图（非头像），失败显示渐变占位；
-   平台徽标取自链接域名，点击卡片经 send('openLink') 用系统浏览器打开。
-   用 key 缓存避免每次状态推送(150ms)重建 DOM 导致图片反复加载抽搐。 */
-var supKey = '';
-function renderSupporters(groups){
-  var wrap = document.getElementById('supWrap');
-  var key = JSON.stringify(groups || {});
-  if(key === supKey) return;
-  supKey = key;
-  wrap.innerHTML = '';
-  var defs = [['developers','开发者'], ['cc','内容创作者'], ['super','超级支持者'], ['early','泠瀑抢先体验']];
-  defs.forEach(function(d){
-    var list = (groups && groups[d[0]]) || [];
-    if(!list.length) return;
-    var t = document.createElement('div'); t.className = 'sup-group-title'; t.textContent = d[1];
-    wrap.appendChild(t);
-    var grid = document.createElement('div'); grid.className = 'sup-grid';
-    list.forEach(function(sup){
-      var card = document.createElement('div');
-      card.className = 'sup-card' + (sup.link ? ' link' : '');
-      if(sup.banner){
-        var b = document.createElement('div'); b.className = 'sup-banner';
-        var img = document.createElement('img'); img.src = sup.banner; img.alt = '';
-        img.onerror = function(){ b.classList.add('noban'); img.remove(); };
-        b.appendChild(img); card.appendChild(b);
-      }
-      var nameRow = document.createElement('div'); nameRow.className = 'sup-name';
-      if(sup.link){
-        var a = document.createElement('a'); a.href = sup.link; a.title = sup.link; a.textContent = sup.name;
-        nameRow.appendChild(a);
-        var tag = document.createElement('span'); tag.className = 'sup-tag'; tag.textContent = plat(sup.link);
-        nameRow.appendChild(tag);
-        card.onclick = function(){ send('openLink', { url: sup.link }); };
-      } else { nameRow.appendChild(document.createTextNode(sup.name)); }
-      card.appendChild(nameRow);
-      grid.appendChild(card);
-    });
-    wrap.appendChild(grid);
-  });
-}
-function plat(link){
-  if(link.indexOf('bilibili') >= 0) return 'B站';
-  if(link.indexOf('youtube') >= 0) return 'YT';
-  if(link.indexOf('twitter') >= 0 || link.indexOf('//x.com') >= 0) return 'X';
-  if(link.indexOf('douyin') >= 0 || link.indexOf('tiktok') >= 0) return '抖音';
-  if(link.indexOf('kuaishou') >= 0) return '快手';
-  return '链接';
 }
 
 /* 渲染设置（更新器部分） */
@@ -559,7 +490,6 @@ function renderAll(){
   if(!s) return;
   if(s.localVersion === undefined) s.localVersion = '?';
   renderProjects(s);
-  renderSupporters(s.supporters);
   renderSettings(s);
   renderUpdate(s);
   setTab(curTab);
