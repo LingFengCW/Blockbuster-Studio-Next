@@ -25,6 +25,7 @@ import lingfeng.bbsnext.ui.framework.UIRenderingContext;
 import lingfeng.bbsnext.ui.framework.elements.buttons.UIIcon;
 import lingfeng.bbsnext.ui.framework.elements.overlay.UIMessageOverlayPanel;
 import lingfeng.bbsnext.ui.framework.elements.overlay.UIOverlay;
+import lingfeng.bbsnext.ui.supporters.UISupportersPanel;
 import lingfeng.bbsnext.ui.utils.UIChalkboard;
 import lingfeng.bbsnext.ui.utils.UIUtils;
 import lingfeng.bbsnext.ui.utils.icons.Icons;
@@ -246,12 +247,13 @@ public class UIDashboard extends UIBaseMenu
 
     protected void registerPanels()
     {
-        /* Minimal dashboard: pick a work or open the editor. The film editor
-         * has no task-bar icon - it is entered by picking a work from the
-         * library (an icon would just duplicate that flow). Settings/selectors
-         * are pinned icons, not panels. */
+        /* Minimal dashboard: pick a work, browse supporters info, open the
+         * editor. The film editor has no task-bar icon - it is entered by
+         * picking a work from the library (an icon would just duplicate
+         * that flow). Settings/selectors are pinned icons, not panels. */
         this.panels.registerPanel(new UIProjectsPanel(this), UIKeys.PROJECTS_LIBRARY, Icons.FOLDER);
         this.panels.registerPanel(new UIFilmPanel(this), UIKeys.FILM_TITLE, Icons.FILM, true);
+        this.panels.registerPanel(new UISupportersPanel(this), UIKeys.SUPPORTERS_TITLE, Icons.USER);
 
         /* Default to the work picker. The film editor is a 3D panel that
          * activates the orbit camera - opening it as the default panel

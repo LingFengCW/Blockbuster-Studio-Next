@@ -41,6 +41,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 import net.fabricmc.loader.api.FabricLoader;
+import lingfeng.bbsnext.ui.supporters.Supporters;
+import lingfeng.bbsnext.ui.supporters.Supporter;
 
 /**
  * MCEF (Minecraft Chromium Embedded Framework) HTML editor integration.
@@ -1142,12 +1144,53 @@ public class MCEFUI
                 copyResource("/assets/bbs/editor/svg/" + file, svgDir.resolve(file));
             }
 
+            /* Supporter/developer avatar banners, referenced by the dashboard
+             * supporters page as <img src="banners/xxx.png">. */
+            try
+            {
+                Path bannerDir = dir.resolve("banners");
+
+                Files.createDirectories(bannerDir);
+
+                Supporters supporters = new Supporters();
+
+                supporters.setup();
+
+                copyBanners(bannerDir, supporters.getCCSupporters());
+                copyBanners(bannerDir, supporters.getDevelopers());
+            }
+            catch (Throwable t)
+            {
+                BBSMod.LOGGER.error("[MCEF] failed to extract banners", t);
+            }
+
             /* 每次解析页面 URL 都重装一次：用户改完 fx/cinematic.frag 重开编辑器即可生效。 */
             BuiltinFxLoader.install();
         }
         catch (Throwable t)
         {
             BBSMod.LOGGER.error("[MCEF] failed to extract pages", t);
+        }
+    }
+
+    /** Copy every supporter/developer banner PNG next to the HTML pages so the
+     *  dashboard can render their avatars with plain relative <img> tags. */
+    private static void copyBanners(Path bannerDir, List<Supporter> list)
+    {
+        for (Supporter s : list)
+        {
+            if (s.banner == null)
+            {
+                continue;
+            }
+
+            String path = s.banner.path;
+            String file = path.substring(path.lastIndexOf('/') + 1);
+
+            if (!file.isEmpty())
+            {
+                copyResource("/assets/bbs/assets/textures/banners/" + file, bannerDir.resolve(file));
+            }
         }
     }
 
