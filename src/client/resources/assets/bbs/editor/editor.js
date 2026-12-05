@@ -8167,6 +8167,11 @@ GLR._glslDirty = true;
   send('webglRequestWorld', {});
   send('requestProperties', {});
   send('getPageLayout', { id: 'editor' });
+  /* 画布闸门必须在启动时打开一次：CSS 里 .gl-canvas 默认 display:none，
+     过去只有 Java 推场景/世界数据时才调 glSyncActive()，空项目或数据未到时
+     画布一直隐藏 → 中间视口一片空白、点不了。这里启动即常显并通知 Java 让行，
+     与 glSyncActive 的“画布常驻”设计一致；后续每次推送仍会再调，幂等无副作用。 */
+  glSyncActive();
 })();
 
 /* ===== 预览截图：抓页面 #glCanvas（含后处理特效），base64 交 Java 落盘 =====

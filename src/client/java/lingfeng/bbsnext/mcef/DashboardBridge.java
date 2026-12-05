@@ -612,27 +612,9 @@ public class DashboardBridge implements IHtmlBridge
 
     private JsonObject buildSupporters()
     {
-        /* Live roster first (see RemoteSupporters); the bundled data below is
-         * only the fallback so the page is never empty while offline. */
-        String remote = lingfeng.bbsnext.update.RemoteSupporters.getJson();
-
-        if (remote != null)
-        {
-            try
-            {
-                JsonObject r = com.google.gson.JsonParser.parseString(remote).getAsJsonObject();
-
-                if (r != null && r.size() > 0)
-                {
-                    return r;
-                }
-            }
-            catch (Exception ignored)
-            {
-                /* Malformed payload - keep serving the bundled roster. */
-            }
-        }
-
+        /* 名单已由项目所有者清空：不再接受远程 supporters.json 覆盖，
+           离线内置数据（Supporters.setup()）同样为空。保留页面结构与取数管线，
+           日后要恢复名单只需往 Supporters.setup() 里填条目。 */
         JsonObject groups = new JsonObject();
 
         Supporters supporters = new Supporters();
